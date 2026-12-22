@@ -5,7 +5,9 @@ from database import db
 from services import mailbox, tavily_service, gemini_service
 from agents import outreach_agent, research_agent, contact_agent, discovery_agent, qualification_agent as qa
 
-TARGETS = ["geordie.ai", "zenskar.com", "cargofy.com", "retool.com", "loops.so", "dub.co", "plain.com", "mintlify.com", "openstatus.dev", "cal.com"]
+TARGETS = ["geordie.ai", "zenskar.com", "cargofy.com", "openstatus.dev", "exaforce.com", "together.ai", "stytch.com", "attio.com", "retool.com", "loops.so",
+           "dub.co", "plain.com", "mintlify.com", "cal.com", "resend.com", "posthog.com", "supabase.com", "trigger.dev", "workos.com", "railway.com"]
+MIN_FITS = 5
 STATE = {"running": False, "phase": "", "total": 0, "done": 0}
 _LOCK = threading.Lock()
 
@@ -27,8 +29,8 @@ def score(url):
         q = qa.qualify_company(cid)
         if q["decision"] == qa.NOT_FIT:
             mailbox.log(cid, f"Scored {name} {q['score']:.0f}: dropped, {'disqualified' if q['hard_disqualified'] else 'score too low'}"); return None
-        if q["score"] < 40:
-            mailbox.log(cid, f"Scored {name} {q['score']:.0f}: held back, not enough public evidence to write to them"); return None
+        if q["score"] < qa.REVIEW_AT:
+            mailbox.log(cid, f"Scored {name} {q['score']:.0f}: dropped, below {qa.REVIEW_AT}"); return None
         mailbox.log(cid, f"Scored {name} {q['score']:.0f}: fits the profile")
         return q["score"], cid
     except Exception as e:
@@ -69,7 +71,13 @@ def start(urls=TARGETS, wait=False, find=False):
                 if not new: mailbox.log(0, f"Tavily added no companies ({tavily_service.last_error or gemini_service.last_error or 'none passed the website check'})")
                 sites = [r["website"] for r in new] + sites
                 STATE["total"] = len(sites)
-            with ThreadPoolExecutor(3) as pool: fits = sorted((x for x in pool.map(score, sites) if x), reverse=True)
+            with ThreadPoolExecutor(3) as pool: fits = [x for x in pool.map(score, sites) if x]
+            if len(fits) < MIN_FITS and not find and tavily_service.available():     # look further, never lower the bar
+                mailbox.log(0, f"Only {len(fits)} fit so far; searching Tavily for more")
+                more = [r["website"] for r in discovery_agent.discover_with_tavily(skip=sites)]
+                sites += more; STATE["total"] += len(more)
+                with ThreadPoolExecutor(3) as pool: fits += [x for x in pool.map(score, more) if x]
+            fits.sort(reverse=True)
             mailbox.log(0, f"Scoring finished: {len(fits)} of {len(sites)} fit. Finding contacts and drafting, best score first")
             STATE.update(phase="Drafting", total=len(fits), done=0)
             for _, cid in fits: draft(cid)

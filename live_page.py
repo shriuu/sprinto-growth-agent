@@ -9,6 +9,7 @@ import streamlit as st
 from utils import config
 import selection
 from database import db
+from services.nextstep import next_step
 from services import mailbox, runner, tavily_service
 from agents import outreach_agent, qualification_agent as qa
 
@@ -63,7 +64,7 @@ def safe(text):
 
 
 def fit_companies():
-    return [c for c in db.list_where("companies", order_by="qualification_score desc") if c["qualification_status"] in (qa.FIT, qa.REVIEW) and c["research_status"] != "FAILED" and (c["qualification_score"] or 0) >= 40]
+    return [c for c in db.list_where("companies", order_by="qualification_score desc") if c["qualification_status"] in (qa.FIT, qa.REVIEW) and c["research_status"] != "FAILED" and (c["qualification_score"] or 0) >= qa.REVIEW_AT]
 
 
 def why(co):
@@ -152,13 +153,20 @@ def reply_seconds(mail):
 
 
 @st.fragment(run_every=2)
-def all_scored():
+def ranking(key="live"):
     rows = db.list_where("companies", order_by="qualification_score desc")
-    fits = {c["company_id"] for c in fit_companies()}
-    with st.expander(f"All companies scored in this run ({len(rows)})"):
-        body = "".join(f"<tr><td><b>{E(c['name'])}</b></td><td>{c['qualification_score'] or 0:.0f}</td><td>{'Fits' if c['company_id'] in fits else 'Dropped'}</td>"
-                       f"<td>{'' if c['company_id'] in fits else E((c['qualification_reason'] or 'not scored yet').split('. ')[0].replace('NOT A FIT: ', ''))}</td></tr>" for c in rows)
-        st.markdown(f"<table class='t'><tr><th>Company</th><th>Score</th><th>Result</th><th>Why dropped</th></tr>{body}</table>", unsafe_allow_html=True)
+    st.markdown(f"<div class='h'>Every company ranked by score ({len(rows)})</div>", unsafe_allow_html=True)
+    low = st.slider("Show scores from", 0, 100, 0, key=f"rank_{key}")
+    shown = [c for c in rows if (c["qualification_score"] or 0) >= low]
+    chosen = st.session_state.get("company")
+    body = "".join(
+        f"<tr{' class=sel' if c['company_id'] == chosen else ''}><td>{n}</td><td><b>{E(c['name'])}</b></td>"
+        f"<td style='width:34%'><div style='display:flex;gap:.6rem;align-items:center'><div style='flex:1;background:#e6e0d2;height:9px'>"
+        f"<div style='width:{c['qualification_score'] or 0:.0f}%;height:9px;background:{'#8d877b' if c['qualification_status'] == qa.NOT_FIT else '#b3391f'}'></div></div>"
+        f"<b>{c['qualification_score'] or 0:.0f}</b></div></td><td>{E(next_step(c['company_id']))}</td></tr>" for n, c in enumerate(shown, 1))
+    with st.container(height=340, border=False):
+        st.markdown(f"<table class='t'><tr><th>#</th><th>Company</th><th>Score</th><th>Recommended next step</th></tr>{body}</table>" if shown
+                    else "<p class='muted'>No company at this score.</p>", unsafe_allow_html=True)
 
 
 @st.fragment(run_every=2)
@@ -219,7 +227,7 @@ def conversations():
         others = " ".join(f"<span class='chip n'>{x}</span>" for x in ("Interested", "Needs more info", "Hesitant", "Not interested") if x != label)
         st.markdown(f"<span class='muted'>Label</span><br><span class='chip {CHIP.get(label, 'n')}'>{E(label)}</span><br><span class='muted'>Other labels:</span> {others}"
                     f"<br><br><span class='muted'>Reason</span><br>{E(last['reason'])}<br><br><span class='muted'>Exact words that decided it</span>"
-                    f"<div class='quote'>{safe(last['quote'])}</div>", unsafe_allow_html=True)
+                    f"<div class='quote'>{safe(last['quote'])}</div><br><span class='muted'>Recommended next step</span><br><b>{E(next_step(cid))}</b>", unsafe_allow_html=True)
 
 
 @st.fragment(run_every=2)
@@ -269,7 +277,7 @@ def render():
         find = st.checkbox("Also search Tavily for newly funded companies", value=tavily_service.available(), disabled=not tavily_service.available(),
                            help=None if tavily_service.available() else "Add TAVILY_API_KEY to use this.")
         if st.button("Clear and start", type="primary"):
-            runner.reset(); runner.start([s.strip() for s in sites.splitlines() if s.strip()][:12], find=find)
+            runner.reset(); runner.start([s.strip() for s in sites.splitlines() if s.strip()][:30], find=find)
             for k in ("live_ids", "company"): st.session_state.pop(k, None)
             st.rerun()
     headline()
@@ -278,7 +286,7 @@ def render():
     right.markdown("<div class='step'>Review and send</div>", unsafe_allow_html=True)
     with left.container(border=True, key="card_companies"): companies_panel()
     with right.container(border=True, key="card_review"): review_panel()
-    all_scored()
+    with st.container(border=True, key="card_rank"): ranking()
     st.markdown("<div class='step'>Live conversations and results</div>", unsafe_allow_html=True)
     with st.container(border=True, key="card_counters"): counters()
     conversations()

@@ -48,6 +48,12 @@ def busy_intervals(day_start, day_end):
     return busy
 
 
+def meet_link(event_id):
+    """The Google Meet link of an event we created, or ''."""
+    try: return _gcal().events().get(calendarId=_cal_id(), eventId=event_id).execute().get("hangoutLink", "")
+    except Exception: return ""
+
+
 def create_event(summary, start, end, attendee=None):
     """Returns (source, event_id, invite_sent). Creates a real Google event with a Meet link. The attendee is invited (and emailed by Google)
     when given."""

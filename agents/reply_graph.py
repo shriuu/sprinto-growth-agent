@@ -191,7 +191,7 @@ def n_classify(st):
     if st["reply_status"] == "not_interested":
         _suppress(st, intent)
         return st
-    if st["reply_round"] > MAX_ROUNDS:
+    if st["reply_round"] > MAX_ROUNDS and not pick:        # choosing one of our times is never "going round in circles"
         st["trace"].append({"node": "classify", "cap": "reply_round"}); return _escalate(st, f"{MAX_ROUNDS} rounds without a confirmed time")
     if intent in ("question", "referral", "maybe", "unclear"):
         return _escalate(st, {"question": "request for information needs a person's judgement", "referral": "wrong person / referral needs a person",

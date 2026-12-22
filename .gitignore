@@ -6,3 +6,5 @@ data/*.db
 credentials*.json
 .streamlit/secrets.toml
 data/gmail_token.json
+bot/state.json
+bot/report.md

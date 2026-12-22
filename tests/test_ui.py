@@ -24,7 +24,7 @@ text = " ".join(m.value for m in at.markdown)
 for title in ("ICP-fit companies", "Review and send", "Counters", "Conversations", "reading of the last reply", "Action log", "Meetings", "Disagreement score"):
     assert title in text, title
 print("ok live page shows all eight panels")
-assert any(e.label.startswith("All companies scored") for e in at.expander)
+assert any(s.label == "Show scores from" for s in at.slider)
 conv = next(r for r in at.radio if r.key == "live_conv")
 assert len(conv.options) >= 3, conv.options
 from database import db as _db

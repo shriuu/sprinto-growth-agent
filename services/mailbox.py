@@ -9,7 +9,7 @@ from urllib.parse import urlencode
 
 from database import db
 from utils import config, prompts
-from services import gemini_service
+from services import gemini_service, calendar_service
 
 RECIPIENT = config.OUTBOUND_TO      # one address from settings; nothing in the app or a reply can change it
 MARK = "X-Sprinto-Agent"                    # on everything we send, so the agent never answers itself
@@ -164,6 +164,10 @@ def handle_reply(company_id, text, in_reply_to=None, msg_id=None, now=None, rece
                 ics, link = calendar_extras(mtg)
                 when = datetime.fromisoformat(mtg["start_time"]).strftime("%A %d %B %Y, %H:%M IST")
                 body = f"Great, you're booked for {when}. The invite is attached.\n\nAdd to Google Calendar: {link}"
+                if mtg["calendar_source"] == "GOOGLE_CALENDAR" and mtg["invite_sent"]:     # Google already invited them: no second invite
+                    meet, ics = calendar_service.meet_link(mtg["calendar_event_id"]), None
+                    body = f"Great, you're booked for {when}. A Google Calendar invite is on its way." + (f"\n\nJoin on Google Meet: {meet}" if meet else "")
+                    log(company_id, f"Booked a meeting with {_name(company_id)} on Google Calendar")
             replies.append((body, ics))
             d["delivered"] = True
         if not replies:

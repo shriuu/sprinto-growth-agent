@@ -138,6 +138,8 @@ def dashboard():
         st.subheader("Needs you")
         for name, why in waiting: st.warning(f"**{name}**: {why}")
 
+    with st.container(border=True, key="card_rank_dash"): live_page.ranking("dash")
+
     left, right = st.columns([3, 2], gap="large")
     with left:
         st.subheader("Fit score by company")

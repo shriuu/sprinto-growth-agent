@@ -14,6 +14,7 @@ if OFFLINE: os.environ["GEMINI_API_KEY"] = ""
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
+os.environ.update(GOOGLE_TOKEN_FILE="/nonexistent", GOOGLE_TOKEN_JSON="")
 from database import db
 from utils import config
 from services import mailbox as M, followups as F, gemini_service
