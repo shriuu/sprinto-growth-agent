@@ -63,9 +63,7 @@ def send_outreach(email_id):
     from agents import outreach_agent
     outreach_agent.approve_email(email_id)
     em = db.get("emails", email_id)
-    ct = db.get("contacts", em["contact_id"]) if em["contact_id"] else None
-    note = f"\n\n--\nDemo routing: written for {ct['name']}, {ct['designation']}." if ct else ""
-    ok, msg = send(em["company_id"], em["subject"], em["body"] + note, email_id=email_id)
+    ok, msg = send(em["company_id"], em["subject"], em["body"], email_id=email_id)
     if ok:
         db.update("emails", email_id, sent_status="SENT_TEST_INBOX")
         db.update("companies", em["company_id"], prospect_status="CONTACTED")
