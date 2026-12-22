@@ -98,9 +98,11 @@ def extract_signals(page_type, url, text):
     if page_type in ("security", "trust"):
         ev.append({"parameter": "security_program", "evidence_text": f"Public {page_type} page with {len(text)} chars of content", "source_url": url,
                    "source_type": page_type, "confidence": 0.6, "matched": ""})
-    m = re.search(r"\b(\d{2,4})\+?\s+(?:employees|people|team members|teammates)\b", text, re.I)
+    num = r"(\d{1,3}(?:,\d{3})+|\d{1,4})\+?"
+    m = re.search(r"\b(?:we are|we're|our team of|a team of|our team has|we have grown to)\s+(?:now\s+)?(?:over |more than |about )?" + num + r"(?=\s*(?:employees|people|team members|teammates|strong))", text, re.I)
+    if not m and page_type in ("about", "team", "careers"): m = re.search(r"\b" + num + r"\s+(?:employees|team members|teammates)\b", text, re.I)
     if m:
-        ev.append({"parameter": "headcount", "evidence_text": m.group(0), "source_url": url, "source_type": page_type, "confidence": 0.6, "matched": m.group(1)})
+        ev.append({"parameter": "headcount", "evidence_text": m.group(0), "source_url": url, "source_type": page_type, "confidence": 0.6, "matched": m.group(1).replace(",", "")})
     if page_type in ("about", "team"):  # only the company's own people pages; homepage/customers hold testimonials
         for rx in (NAME + r"\s*[,–\-|:]?\s*" + ROLES + r"\b", ROLES + r"\s*[,–\-|:]\s*" + NAME):
             for m in re.finditer(rx, text):

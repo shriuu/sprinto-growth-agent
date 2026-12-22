@@ -27,7 +27,7 @@ D = G.decide_failure
 assert [D(True, "none", 1), D(True, "none", 3)] == ["retry", "skip"]
 assert [D(True, "human", 1), D(True, "human", 3)] == ["retry", "escalate"]
 assert [D(True, "no_substitute", 1), D(True, "no_substitute", 3)] == ["retry", "abort"]
-assert [D(False, "none", 1), D(False, "human", 1), D(False, "no_substitute", 1)] == ["skip", "escalate", "abort"]
+assert [D(False, "none", 1), D(False, "human", 1), D(False, "no_substitute", 1)] == ["retry", "escalate", "abort"] and D(False, "none", 3) == "skip"
 
 print("[3] Happy path: interested -> propose -> prospect picks a time -> booked -> CRM logged")
 a = mk("Alpha")

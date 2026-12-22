@@ -12,6 +12,7 @@ MAX_POINTS = {"enterprise_buyer_pressure": 25, "active_compliance_intent": 25, "
               "certification_gap": 15, "security_sensitive_buyers": 10, "cloud_native_stack": 10}
 WEIGHTS = MAX_POINTS
 CRITERIA = {
+    "company_size": ("Rubric 1 · Qualifying", "Headcount 50-200. 40-49 or 201-250 = soft accept. Further out = soft reject. Not published = flagged."),
     "b2b_software_saas": ("Rubric 1 · Qualifying", "Product description names a business buyer / B2B or SaaS wording. B2C-only wording = disqualify and stop. Unknown = manual review."),
     "already_certified": ("Rubric 1 · Qualifying", "A named certification (SOC 2, ISO 27001) held, on the homepage or /security. Yes = disqualify and stop. Unread = treated as not certified, flagged."),
     "right_stage": ("Rubric 1 · Qualifying", "Series A-C named, or 5+ open roles, or an Enterprise tier on pricing. Series D+/public = outside target. None found = qualify at lower rank, flagged."),
@@ -22,6 +23,13 @@ CRITERIA = {
     "security_sensitive_buyers": ("Rubric 2 · Scoring (10)", "Customers/markets in fintech, banking, healthcare, insurance, government, payments (distinct terms: 1=4, 2=7, 3+=10)."),
     "cloud_native_stack": ("Rubric 2 · Scoring (10)", "AWS/GCP/Azure/Kubernetes/serverless/Docker/Terraform mentioned (distinct terms: 1=4, 2=7, 3+=10)."),
 }
+def size_band(n):
+    """ICP slide: 50-200 is the band; just outside is soft-accept, far outside is soft-reject, missing is flagged."""
+    if n is None: return "missing"
+    if 50 <= n <= 200: return "within"
+    return "just outside" if 40 <= n <= 250 else "far outside"
+
+
 ROLE_ORDER = ["Chief Compliance Officer", "Head of Compliance", "Security Officer", "Head of Security", "CTO", "CEO"]
 
 
@@ -105,13 +113,24 @@ def qualify_company(company_id):
     missing = [f"{d['dimension']}: {d['missing']}" for d in dims if d["missing"]]
 
     # ── Decision: short-circuits first, then thresholds
+    heads = P("headcount")
+    nums = re.findall(r"\d+", _best(heads)["evidence_text"].replace(",", "")) if heads else []
+    size = size_band(int(nums[0]) if nums else None)
+    dims.append(_row("company_size", {"within": "MET", "just outside": "PARTIAL", "far outside": "NEGATIVE", "missing": "UNKNOWN"}[size], None, heads, f"50-200 target band: {size}"))
+    flags.append({"within": "size within 50-200", "just outside": "size just outside 50-200: accepted, check", "far outside": "size far outside 50-200: soft reject",
+                  "missing": "headcount not published"}[size])
+    seed_only = bool(re.search(r"\bseed\b", stage_txt)) and not re.search(r"series [a-f]\b", stage_txt)
+    if seed_only: flags.append("seed stage: outside Series A-C, needs a person")
+
     hard = []
+    if size == "far outside": hard.append("headcount far outside the 50-200 band (soft reject)")
     if saas == "no": hard.append("not B2B SaaS (consumer wording only)")
     if certified and CERTIFIED_DISQUALIFIES: hard.append("already holds a named certification")
     if late: hard.append("later-stage/public company, outside Series A-C")
     if hard: decision, why = NOT_FIT, "Short-circuit disqualifier: " + "; ".join(hard) + ". Stopped; the score does not override this."
     elif certified: decision, why = REVIEW, "Already certified: flagged for a human to review remaining compliance needs."
     elif saas == "unknown": decision, why = REVIEW, "B2B SaaS not confirmed: manual review required."
+    elif seed_only and score >= REVIEW_AT: decision, why = REVIEW, "Seed stage, outside Series A-C: a person decides."
     elif score >= QUALIFY_AT: decision, why = FIT, f"Score {score:.0f} ≥ {QUALIFY_AT}: qualifies; goes straight to contact discovery and drafting."
     elif score >= REVIEW_AT: decision, why = REVIEW, f"Score {score:.0f} is {REVIEW_AT}-{QUALIFY_AT - 1}: moderate fit, flagged for the Growth Lead's spot-check."
     else: decision, why = NOT_FIT, f"Score {score:.0f} < {REVIEW_AT}: insufficient ICP urgency, dropped before spending contact-discovery effort."

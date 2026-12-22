@@ -1,5 +1,5 @@
 """Sprinto Growth: outbound pipeline for compliance sales. Every number on screen comes from the database."""
-import json, os
+import html, json, os, re
 from datetime import datetime
 from zoneinfo import ZoneInfo
 import altair as alt
@@ -14,7 +14,7 @@ except Exception:
 
 from utils import config
 from database import db, seed
-from services import mailbox, pipeline, gemini_service
+from services import mailbox, pipeline, gemini_service, followups
 from agents import discovery_agent, feedback_agent, outreach_agent, qualification_agent as qa
 
 st.set_page_config(page_title="Sprinto Growth", layout="wide")
@@ -28,7 +28,7 @@ h2,h3{font-size:1.02rem!important;font-weight:620!important}
 [data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked),[data-testid="stSidebar"] [role="radiogroup"] label[data-selected="true"]{background:#e6ecfb;font-weight:620}
 [data-testid="stHeaderActionElements"],footer{display:none}
 .muted{color:#6b7280;font-size:.86rem}
-.mail{border:1px solid #e5e7eb;border-radius:10px;padding:.85rem 1rem;margin-bottom:.7rem;white-space:pre-wrap}
+.mail{border:1px solid #e5e7eb;border-radius:10px;padding:.85rem 1rem;margin-bottom:.7rem;overflow-wrap:anywhere}
 .mail.in{background:#f6f7f9;margin-right:12%}.mail.out{margin-left:12%}
 .mail small{display:block;color:#6b7280;margin-bottom:.4rem}
 </style>""", unsafe_allow_html=True)
@@ -39,6 +39,7 @@ FIT = {"ICP FIT": "Qualified", "REVIEW REQUIRED": "Review", "NOT A FIT": "Not a 
 
 @st.cache_resource
 def _boot():       # once per server: load the starting companies and begin answering replies
+    db.init_db()           # adds any new columns to an older database
     seed.load_if_empty()
     if mailbox.configured() and not os.getenv("DISABLE_POLLER"): return mailbox.start_poller()
 
@@ -57,6 +58,25 @@ def person(ct):
     return f"{ct['name']}, {ct['designation']}"
 
 
+def needs_person(cid):
+    """Why a human has to look at this conversation, or ''."""
+    runs = db.list_where("agent_runs", company_id=cid, order_by="run_id desc")
+    out = (runs[0]["outcome"] or "") if runs else ""
+    return out.split(": ", 1)[-1] if out.startswith(("ESCALATED", "ABORTED")) else ""
+
+
+def next_follow_up(cid):
+    p = followups.plan(cid)
+    if not p: return ""
+    what = "close" if p["kind"] == "close" else f"{p['number']} of {p['of']}"
+    return f"{p['due'].astimezone(IST):%d %b} ({what})"
+
+
+def safe(text):
+    """Show an outsider's text as plain text: no HTML, no markdown links or images."""
+    return re.sub(r"([\\`*_\[\]()#!|~])", lambda m: f"&#{ord(m[1])};", html.escape(text)).replace("\n", "<br>")
+
+
 def pipeline_rows():
     rows = []
     for co in db.list_where("companies", order_by="qualification_score desc"):
@@ -65,14 +85,16 @@ def pipeline_rows():
         emails = db.list_where("emails", company_id=cid, order_by="email_id desc")
         ct = db.get("contacts", emails[0]["contact_id"]) if emails else None
         if db.list_where("meetings", company_id=cid, meeting_status="CONFIRMED"): stage = "Meeting booked"
-        elif co["prospect_status"] == "NOT_INTERESTED": stage = "Closed"
+        elif co["prospect_status"] in ("NOT_INTERESTED", "CLOSED_NOT_INTERESTED"): stage = "Closed, do not contact"
+        elif co["prospect_status"] == "NO_REPLY": stage = "Closed, no reply"
+        elif needs_person(cid): stage = "Needs you"
         elif any(m["direction"] == "IN" for m in mails): stage = "In conversation"
         elif any(m["direction"] == "OUT" and m["status"] == "SENT" for m in mails): stage = "Sent"
         elif co["qualification_status"] == "NOT A FIT": stage = "Disqualified"
         elif emails: stage = "Rejected draft" if emails[0]["approval_status"] == "REJECTED" else "Awaiting approval"
         else: stage = "Researched"
         rows.append({"id": cid, "Company": co["name"], "Website": co["website"], "Fit": FIT.get(co["qualification_status"], "Not scored"),
-                     "Score": int(co["qualification_score"] or 0), "Stage": stage, "Contact": person(ct)})
+                     "Score": int(co["qualification_score"] or 0), "Stage": stage, "Next follow-up": next_follow_up(cid), "Contact": person(ct)})
     return rows
 
 
@@ -96,6 +118,11 @@ def dashboard():
              ("Replied", len(replied)), ("Meetings", len(meetings))]
     for col, (label, n) in zip(st.columns(6), cells): col.metric(label, n, border=True)
     if not rows: st.info("Add a company on the Companies page to begin."); return
+
+    waiting = [(r["Company"], needs_person(r["id"])) for r in rows if r["Stage"] == "Needs you"]
+    if waiting:
+        st.subheader("Needs you")
+        for name, why in waiting: st.warning(f"**{name}**: {why}")
 
     left, right = st.columns([3, 2], gap="large")
     with left:
@@ -214,8 +241,17 @@ def thread(cid):
     for m in db.list_where("mail_log", company_id=cid, order_by="mail_id"):
         out = m["direction"] == "OUT"
         head = ("Sprinto agent" if m["status"] == "SENT" else "Not delivered") if out else "Prospect"
-        text = m["body"].split("\n\n--\n")[0].replace("&", "&amp;").replace("<", "&lt;")
+        text = safe(m["body"])
         st.markdown(f"<div class='mail {'out' if out else 'in'}'><small>{head}  ·  {when(m['created_at'])}</small>{text}</div>", unsafe_allow_html=True)
+    why = needs_person(cid)
+    if why: st.warning(f"Needs you: {why}")
+    nxt = followups.plan(cid)
+    if nxt:
+        label = "Close as no reply" if nxt["kind"] == "close" else f"Follow-up {nxt['number']} of {nxt['of']}"
+        with st.expander(f"{label}, due {nxt['due'].astimezone(IST):%d %b}"):
+            if nxt["body"]: st.text(nxt["body"])
+            if st.button("Close now" if nxt["kind"] == "close" else "Send now", key=f"fu{cid}"):
+                st.session_state["flash"] = followups.send_next(cid)[1]; st.rerun(scope="app")
     runs = db.list_where("agent_runs", company_id=cid, order_by="run_id desc")
     if not runs: return
     s = json.loads(runs[0]["state"])
@@ -237,7 +273,7 @@ def inbox():
     thread(cid)
     with st.expander("Test a prospect reply"):
         say = None
-        for col, (label, text) in zip(st.columns(3), [("Interested", "Sounds interesting. Can we set up a call?"),
+        for col, (label, text) in zip(st.columns(5), [("Interested", "Sounds interesting. Can we set up a call?"), ("Maybe", "Maybe next quarter, let's see how things go."), ("Remove me", "Not a fit, please remove us."),
                                                      ("Asks for details", "Can you send more information about what Sprinto does?"), ("Not interested", "Not interested, thanks.")]):
             if col.button(label): say = text
         with st.form("rf", clear_on_submit=True, border=False):

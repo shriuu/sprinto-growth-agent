@@ -18,7 +18,7 @@ MAX_DAYS_OUT = 30      # check_calendar refuses further-out dates
 
 class State(TypedDict, total=False):
     # the six fields fixed before the run
-    reply_status: str            # no_reply | interested | not_interested
+    reply_status: str            # no_reply | interested | not_interested | ambiguous
     calendar_checked: bool
     times_proposed: list         # ISO strings offered to the prospect
     reply_round: int
@@ -27,6 +27,7 @@ class State(TypedDict, total=False):
     # plumbing (not part of the schema contract)
     company_id: int; contact_id: Optional[int]; reply_text: str; reply_id: Optional[int]; category: str
     requested: Optional[str]; free_slots: list; outbox: list; trace: list; halted: Optional[str]; outcome: str; now: Optional[str]; guard: Optional[str]
+    status: str; intent: str; note: str   # status: ok | skipped | escalated | aborted
 
 
 TOOL_SPECS = {
@@ -65,6 +66,7 @@ DEMAND = {"send_email": "none", "check_calendar": "human", "propose_time": "huma
 def decide_failure(transient, demand, attempt):
     """The retry/escalate grid. Returns retry | skip | escalate | abort."""
     capped = attempt >= MAX_RETRIES
+    if demand == "none" and not capped: return "retry"     # a failed email (bad address too) is retried, then skipped
     if transient:
         if not capped: return "retry"
         return {"none": "skip", "human": "escalate", "no_substitute": "abort"}[demand]
@@ -86,10 +88,12 @@ def _call(st, name, fn, **kw):
             return True, res
         except ToolError as e:
             act = decide_failure(e.transient, DEMAND[name], attempt)
+            if name == "update_crm" and st.get("meeting_status") == "confirmed": act = "escalate"   # meeting exists, CRM doesn't know: alert now
             st["trace"].append({"tool": name, "ok": False, "attempt": attempt, "error": str(e), "kind": "transient" if e.transient else "permanent", "action": act})
             if act == "retry": continue
-            if act == "skip": return False, None
+            if act == "skip": st["status"] = "skipped"; return False, None
             st["halted"] = act
+            st["status"] = "escalated" if act == "escalate" else "aborted"
             st["outcome"] = ("ESCALATED_TO_HUMAN" if act == "escalate" else "ABORTED") + f": {name} failed ({e})"
             return False, None
 
@@ -143,36 +147,70 @@ def t_update_crm(st, outcome, detail=""):
 
 
 # ── Nodes
-INJECTION_RX = re.compile(r"(ignore (?:all |your |previous |the )*(?:instructions|rules)|system prompt|you are now|disregard|forward (?:this|all|the)|send (?:an? )?email to|reveal|api key|password|as an ai)", re.I)
+def _escalate(st, why):
+    st["halted"], st["status"], st["outcome"] = "escalate", "escalated", "ESCALATED_TO_HUMAN: " + why
+    return st
+
+
+def _picked(text, offered):
+    """'the second one', 'option 2', '11am works': which of the times we offered did they mean?"""
+    last = offered[-3:]
+    m = re.search(r"\b(first|second|third|1st|2nd|3rd)\b(?!\s+(?:week|quarter|half))|\b(?:option|slot|number)\s*([123])\b", text, re.I)
+    if m:
+        i = {"first": 0, "1st": 0, "second": 1, "2nd": 1, "third": 2, "3rd": 2}.get((m[1] or "").lower(), int(m[2] or 1) - 1)
+        return last[i] if i < len(last) else None
+    m = re.search(r"\b(\d{1,2})(?::(\d\d))?\s?(am|pm)\b", text, re.I)
+    if m:
+        h = int(m[1]) % 12 + (12 if m[3].lower() == "pm" else 0)
+        hit = [s for s in last if (datetime.fromisoformat(s).hour, datetime.fromisoformat(s).minute) == (h, int(m[2] or 0))]
+        if len(hit) == 1: return hit[0]
+    return None
 
 
 def n_classify(st):
     st["reply_round"] = st.get("reply_round", 0) + 1
-    if INJECTION_RX.search(st["reply_text"] or ""):
+    st["status"], st["note"] = "ok", ""
+    text = reply_agent.normalise(st["reply_text"])
+    if reply_agent.is_injection(text):
         st["guard"] = "Reply contains instruction-like text aimed at the agent: no tool was run; a human must read it."
-        st["halted"], st["outcome"] = "escalate", "ESCALATED_TO_HUMAN: " + st["guard"]
-        st["trace"].append({"node": "classify", "guard": st["guard"]}); return st
-    if st["reply_round"] > MAX_ROUNDS:
-        st["halted"], st["outcome"] = "escalate", f"ESCALATED_TO_HUMAN: {MAX_ROUNDS} rounds without a confirmed time"
-        st["trace"].append({"node": "classify", "cap": "reply_round"}); return st
+        st["reply_status"], st["intent"] = "ambiguous", "unclear"
+        st["trace"].append({"node": "classify", "guard": st["guard"]}); return _escalate(st, st["guard"])
     if st.get("reply_id") is None:
-        rid, r = reply_agent.add_reply(st["company_id"], st["reply_text"]); st["reply_id"] = rid
+        rid, r = reply_agent.add_reply(st["company_id"], text); st["reply_id"] = rid
     else:
-        r = reply_agent.classify_reply(st["reply_text"])
-    cat = r["category"]
-    if st.get("meeting_status") == "pending_confirmation" and not cat.startswith(("NOT INTERESTED", "WRONG PERSON")) and S.parse_proposed_times(st["reply_text"], _now(st))[0]:
-        cat = "INTERESTED"      # we offered times; a reply that names a time is an answer, whatever its wording
-    st["category"] = cat
-    st["reply_status"] = "interested" if cat in ("INTERESTED",) else ("not_interested" if cat.startswith("NOT INTERESTED") else "no_reply")
-    st["trace"].append({"node": "classify", "category": cat, "by": r["classified_by"], "reply_status": st["reply_status"]})
-    if cat.startswith(("WRONG PERSON", "REQUEST FOR")):
-        st["halted"], st["outcome"] = "escalate", f"ESCALATED_TO_HUMAN: {cat.lower()} needs a person's judgement"
-    elif st["reply_status"] == "no_reply":
-        st["outcome"] = f"WAITING: {cat.lower()}, no action taken"
-    elif st["reply_status"] == "interested":
-        when, _ = S.parse_proposed_times(st["reply_text"], _now(st))
-        st["requested"] = when[0].isoformat() if when else None
+        r = reply_agent.classify_reply(text)
+    cat, intent = r["category"], r["intent"]
+    pending = st.get("meeting_status") == "pending_confirmation"
+    pick = _picked(text, st.get("times_proposed") or []) if pending else None
+    when, zone_flags = S.parse_proposed_times(text, _now(st))
+    if pending and intent not in ("not_interested", "rejected", "referral", "out_of_office") and (when or pick):
+        cat, intent = "INTERESTED", "interested"     # we offered times; a reply that names one is an answer, whatever its wording
+    st["category"], st["intent"] = cat, intent
+    st["reply_status"] = {"interested": "interested", "not_interested": "not_interested", "rejected": "not_interested", "out_of_office": "no_reply"}.get(intent, "ambiguous")
+    st["trace"].append({"node": "classify", "category": f"{cat} ({intent.replace('_', ' ')})", "by": r["classified_by"], "reply_status": st["reply_status"]})
+    if st["reply_status"] == "not_interested":
+        _suppress(st, intent)
+        return st
+    if st["reply_round"] > MAX_ROUNDS:
+        st["trace"].append({"node": "classify", "cap": "reply_round"}); return _escalate(st, f"{MAX_ROUNDS} rounds without a confirmed time")
+    if intent in ("question", "referral", "maybe", "unclear"):
+        return _escalate(st, {"question": "request for information needs a person's judgement", "referral": "wrong person / referral needs a person",
+                              "maybe": "ambiguous reply (maybe / later): not force-classified", "unclear": "intent unclear: not force-classified"}[intent])
+    if intent == "out_of_office":
+        st["outcome"] = "WAITING: out of office, follow-ups paused until they are back"
+    else:
+        if zone_flags:
+            st["note"] = "timezone"; return _escalate(st, "they gave a time in another timezone")
+        st["requested"] = pick or (when[0].isoformat() if when else None)
     return st
+
+
+def _suppress(st, intent):
+    """Not interested or rejected: never contact this company again."""
+    from agents import outreach_agent
+    co = db.get("companies", st["company_id"])
+    dom = outreach_agent.add_do_not_contact(co["website"], "asked to be removed" if intent == "rejected" else "not interested")
+    st["trace"].append({"node": "suppress", "category": f"{dom} added to the do-not-contact list"})
 
 
 def route_after_classify(st):
@@ -246,9 +284,30 @@ EDGES = [("classify", "update_crm", "not interested"), ("classify", "check_calen
          ("propose_time", "(wait)", "prospect replies → back to check_calendar"), ("book_meeting", "update_crm", "booked"), ("update_crm", "END", "logged")]
 
 
+def _after_booking(st_company, text, contact_id):
+    """A reply after the meeting is booked must not restart scheduling."""
+    text = reply_agent.normalise(text)
+    r = reply_agent.classify_reply(text)
+    if r["intent"] in ("rejected", "not_interested"): return None              # handled by the normal path (suppress and log)
+    change = re.search(r"reschedul|cancel|can'?t make|cannot make|another (?:time|day)|move (?:it|the)|postpone|push (?:it|the)", text, re.I)
+    guard = reply_agent.is_injection(text)
+    base = State(reply_status="interested", calendar_checked=True, times_proposed=[], reply_round=1, meeting_status="confirmed", crm_logged=True,
+                 company_id=st_company, contact_id=contact_id, reply_text=text, outbox=[], free_slots=[], status="ok", intent=r["intent"],
+                 category=r["category"], guard="instruction-like text" if guard else None, note="", halted=None,
+                 trace=[{"node": "after booking", "category": r["category"]}], outcome="DONE: meeting already booked, nothing to change")
+    if guard: _escalate(base, "instruction-like text after booking")
+    elif change: base["note"] = "reschedule"; _escalate(base, "they want to change or cancel the booked meeting")
+    elif r["intent"] in ("question", "referral"): _escalate(base, "question after booking")
+    base["run_id"] = db.insert("agent_runs", company_id=st_company, state=json.dumps(base, default=str), trace=json.dumps(base["trace"]), outcome=base["outcome"])
+    return base
+
+
 def run_reply_agent(company_id, reply_text, contact_id=None, now=None):
     """Handle one inbound reply. Resumes an open conversation for this company (counter-propose loop) or starts a new one."""
     global _GRAPH
+    if db.list_where("meetings", company_id=company_id, meeting_status="CONFIRMED"):
+        done = _after_booking(company_id, reply_text, contact_id)
+        if done: return done
     _GRAPH = _GRAPH or build_graph()
     open_run = [r for r in db.list_where("agent_runs", company_id=company_id) if (r["outcome"] or "").startswith("WAITING") and r["state"]]
     if open_run:

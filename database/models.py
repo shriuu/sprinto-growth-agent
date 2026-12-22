@@ -74,12 +74,12 @@ CREATE TABLE IF NOT EXISTS agent_runs (
   created_at TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS mail_log (
   mail_id INTEGER PRIMARY KEY AUTOINCREMENT, msg_id TEXT UNIQUE, company_id INTEGER, email_id INTEGER, direction TEXT,
-  subject TEXT, body TEXT, status TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+  subject TEXT, body TEXT, status TEXT, kind TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS crm_log (
   crm_id INTEGER PRIMARY KEY AUTOINCREMENT, company_id INTEGER, outcome TEXT, detail TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
 """
 
-MIGRATIONS = {"companies": {"researched_at": "TEXT", "research_trace": "TEXT"}, "emails": {"retrieved_corrections": "TEXT", "gmail_message_id": "TEXT"}}
+MIGRATIONS = {"companies": {"researched_at": "TEXT", "research_trace": "TEXT"}, "mail_log": {"kind": "TEXT"}, "emails": {"retrieved_corrections": "TEXT", "gmail_message_id": "TEXT"}}
 TABLES = ["companies", "evidence", "contacts", "emails", "replies", "meetings", "learning_memory", "edit_log", "corrections", "do_not_contact", "agent_runs", "crm_log", "mail_log"]
 PKS = {"companies": "company_id", "evidence": "evidence_id", "contacts": "contact_id", "emails": "email_id",
        "replies": "reply_id", "meetings": "meeting_id", "learning_memory": "memory_id", "edit_log": "edit_id",

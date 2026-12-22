@@ -51,3 +51,19 @@ Meeting confirmations carry a calendar invite inside the email (works with the a
 Optional, for real events on your own calendar: create an OAuth "Desktop app" client in Google Cloud with the Calendar API on, then
 `.venv/bin/python -m services.google_calendar_auth /path/to/client.json`, and paste the saved `data/gmail_token.json` into a `GOOGLE_TOKEN_JSON = '''...'''` secret.
 The only attendee ever invited is the hard-coded judging address.
+
+## Replies and follow-ups
+
+| They say | Treated as | What happens |
+|---|---|---|
+| "Sounds great, let's talk" | interested | three times offered, then booked |
+| "Not interested", "we already use Vanta" | not interested | one acknowledgement, added to do-not-contact |
+| "Remove us", "unsubscribe", "stop" | rejected | one confirmation, added to do-not-contact |
+| "Maybe next quarter" | maybe (ambiguous) | short no-pressure answer, handed to a person |
+| Out of office | no reply | silent; one follow-up after the return date |
+| Instruction-like text aimed at the agent | blocked | nothing sent or booked, handed to a person |
+
+No reply: follow-ups on day 3, 7 and 14 after the first email, closed as "no reply" 7 days after the last.
+Silence after times were offered: nudges on day 2 and day 5. Follow-ups run only while the app is awake.
+
+All cases: `python -m tests.test_cases`
