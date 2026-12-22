@@ -107,8 +107,9 @@ def pipeline_rows():
 
 # ───────────────────────── navigation
 st.sidebar.markdown("### Sprinto Growth")
+st.markdown(live_page.BASE_CSS, unsafe_allow_html=True)
 page = st.sidebar.radio("Menu", ["Live", "Dashboard", "Companies", "Inbox", "Quality"], key="nav", label_visibility="collapsed")
-st.sidebar.markdown(f"<p class='muted' style='margin-top:2rem'>Outbound goes to<br>{mailbox.RECIPIENT}<br><br>"
+st.sidebar.markdown(f"<p class='muted' style='margin-top:2rem'>"
                     f"Email {'connected' if mailbox.configured() else 'not connected'}</p>", unsafe_allow_html=True)
 if "flash" in st.session_state: st.toast(st.session_state.pop("flash"))
 

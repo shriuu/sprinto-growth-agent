@@ -11,7 +11,7 @@ from database import db
 from utils import config, prompts
 from services import gemini_service
 
-RECIPIENT = "info@dayoneconsulting.in"      # hard-coded on purpose
+RECIPIENT = config.OUTBOUND_TO      # one address from settings; nothing in the app or a reply can change it
 MARK = "X-Sprinto-Agent"                    # on everything we send, so the agent never answers itself
 TAG_RX = re.compile(r"\[SG-(\d+)\]")
 MAX_SENDS_PER_HOUR = 100                    # the app is public and login-free
@@ -206,7 +206,7 @@ def strip_quoted(text):
     return "\n".join(keep).strip()
 
 
-JUDGE_DOMAINS = {RECIPIENT.split("@")[1], "day1consulting.in"}
+JUDGE_DOMAINS = {"dayoneconsulting.in", "day1consulting.in"}
 
 
 def _fetch_tagged():
@@ -255,7 +255,7 @@ def poll_once():
     for m in messages:
         if m.get(MARK): continue
         sender = parseaddr(m.get("From", ""))[1].lower()
-        from_judge = sender.split("@")[-1] in JUDGE_DOMAINS
+        from_judge = sender == RECIPIENT.lower() or sender.split("@")[-1] in JUDGE_DOMAINS
         answers_us = any(db.list_where("mail_log", msg_id=r, direction="OUT") for r in f"{m.get('In-Reply-To', '')} {m.get('References', '')}".split())
         if not (from_judge or answers_us or sender == config.GMAIL_ADDRESS.lower()): continue
         mid = (m.get("Message-ID") or "").strip()

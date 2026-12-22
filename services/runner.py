@@ -2,8 +2,8 @@
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from database import db
-from services import mailbox
-from agents import outreach_agent, research_agent, contact_agent, qualification_agent as qa
+from services import mailbox, tavily_service, gemini_service
+from agents import outreach_agent, research_agent, contact_agent, discovery_agent, qualification_agent as qa
 
 TARGETS = ["geordie.ai", "zenskar.com", "cargofy.com", "retool.com", "loops.so", "dub.co", "plain.com", "mintlify.com", "openstatus.dev", "cal.com"]
 STATE = {"running": False, "total": 0, "done": 0}
@@ -27,6 +27,8 @@ def process(url):
         q = qa.qualify_company(cid)
         if q["decision"] == qa.NOT_FIT:
             mailbox.log(cid, f"Dropped {name}: {'disqualified' if q['hard_disqualified'] else 'score too low'}"); return
+        if q["score"] < 40:
+            mailbox.log(cid, f"Held back {name}: score {q['score']:.0f}, not enough public evidence to write to them"); return
         mailbox.log(cid, f"{name} fits the profile, score {q['score']:.0f}")
         best = contact_agent.find_contacts(cid, demo_mode=True).get("best")
         ct = best["contact_id"] if best else (db.list_where("contacts", company_id=cid) or [{}])[0].get("contact_id")
@@ -41,14 +43,22 @@ def process(url):
         with _LOCK: STATE["done"] += 1
 
 
-def start(urls=TARGETS, wait=False):
+def start(urls=TARGETS, wait=False, find=False):
     with _LOCK:
         if STATE["running"]: return False
         STATE.update(running=True, total=len(urls), done=0)
 
     def work():
         try:
-            with ThreadPoolExecutor(3) as pool: list(pool.map(process, urls))
+            sites = list(urls)
+            if find and tavily_service.available():
+                mailbox.log(0, "Searching Tavily for recently funded software companies")
+                new = discovery_agent.discover_with_tavily(skip=sites)
+                for r in new: mailbox.log(0, f"Tavily found {r['name']}: {r['headline']}")
+                if not new: mailbox.log(0, f"Tavily added no companies ({tavily_service.last_error or gemini_service.last_error or 'none passed the website check'})")
+                sites = [r["website"] for r in new] + sites
+                STATE["total"] = len(sites)
+            with ThreadPoolExecutor(3) as pool: list(pool.map(process, sites))
         finally: STATE["running"] = False
     if wait: work()
     else: threading.Thread(target=work, daemon=True).start()

@@ -11,7 +11,30 @@ def available():
     return config.gemini_enabled()
 
 
+def _openai(prompt, json_mode, temperature):
+    """Same request through OpenAI. None (with last_error set) if it cannot answer."""
+    global last_error
+    body = {"model": config.OPENAI_MODEL, "messages": [{"role": "user", "content": prompt}], "temperature": temperature}
+    if json_mode and "[" not in prompt:      # OpenAI's JSON mode only returns objects, so lists are asked for in plain mode
+        body["response_format"] = {"type": "json_object"}
+    try:
+        r = requests.post("https://api.openai.com/v1/chat/completions", json=body, headers={"Authorization": f"Bearer {config.OPENAI_API_KEY}"}, timeout=40)
+        if r.status_code != 200:
+            last_error = f"OpenAI HTTP {r.status_code}"; return None
+        text = r.json()["choices"][0]["message"]["content"].strip()
+        return text.removeprefix("```json").removeprefix("```").removesuffix("```").strip() if json_mode else text
+    except Exception as e:
+        last_error = f"OpenAI error: {type(e).__name__}"; return None
+
+
 def generate(prompt, json_mode=False, temperature=0.4):
+    """Gemini first; ChatGPT if there is a key for it and Gemini cannot answer."""
+    text = _gemini(prompt, json_mode, temperature) if config.gemini_keys() else None
+    if text is None and config.OPENAI_API_KEY: text = _openai(prompt, json_mode, temperature)
+    return text
+
+
+def _gemini(prompt, json_mode, temperature):
     global last_error
     if not available():
         return None
@@ -19,10 +42,13 @@ def generate(prompt, json_mode=False, temperature=0.4):
     body = {"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"temperature": temperature}}
     if json_mode:
         body["generationConfig"]["responseMimeType"] = "application/json"
-    for attempt in range(3):      # "busy" (429/503) is common on the free model: wait and try again
+    keys, k = config.gemini_keys(), 0
+    for attempt in range(4):      # "busy" (429/503) is common on the free model: wait and try again
         try:
-            r = requests.post(url, json=body, headers={"x-goog-api-key": config.GEMINI_API_KEY}, timeout=40)
-            if r.status_code in (429, 500, 502, 503) and attempt < 2:
+            r = requests.post(url, json=body, headers={"x-goog-api-key": keys[k]}, timeout=40)
+            if r.status_code == 429 and k + 1 < len(keys):
+                k += 1; continue                  # first key is out of quota: use the backup at once
+            if r.status_code in (429, 500, 502, 503) and attempt < 3 and "PerDay" not in r.text:
                 time.sleep(1.5 * (attempt + 1)); continue
             if r.status_code != 200:
                 last_error = f"Gemini HTTP {r.status_code}"

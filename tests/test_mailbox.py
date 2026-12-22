@@ -2,6 +2,7 @@
 import os, sys, tempfile, inspect, email
 from email.message import EmailMessage
 from datetime import datetime
+os.environ["OUTBOUND_TO"] = "info@dayoneconsulting.in"
 os.environ.update(SPRINTO_DB_PATH=os.path.join(tempfile.mkdtemp(), "m.db"), GEMINI_API_KEY="", HUNTER_API_KEY="", GMAIL_ADDRESS="me@example.com", GMAIL_APP_PASSWORD="x")
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from database import db

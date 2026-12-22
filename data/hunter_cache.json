@@ -188,5 +188,150 @@
    "confidence": 0.79,
    "verification": "valid"
   }
- ]
+ ],
+ "recodemand.com": [
+  {
+   "name": "Dominic Gobuyan",
+   "position": "Operations Manager",
+   "email": "dominic@recodemand.com",
+   "confidence": 0.79,
+   "verification": "accept_all"
+  },
+  {
+   "name": "Andr\u00e9 Grandon",
+   "position": "Digital Marketing Manager",
+   "email": "andre@recodemand.com",
+   "confidence": 0.78,
+   "verification": "unverified"
+  },
+  {
+   "name": "Liam Wilcox",
+   "position": "Director of Operations",
+   "email": "liam@recodemand.com",
+   "confidence": 0.76,
+   "verification": "unverified"
+  },
+  {
+   "name": "Devan Krishna",
+   "position": "Customer Service Manager",
+   "email": "devan@recodemand.com",
+   "confidence": 0.76,
+   "verification": "unverified"
+  },
+  {
+   "name": "Rami Sultan",
+   "position": "Sales Development Specialist",
+   "email": "rami@recodemand.com",
+   "confidence": 0.79,
+   "verification": "unverified"
+  },
+  {
+   "name": "Emma Kairys",
+   "position": "Client Success Manager",
+   "email": "emma@recodemand.com",
+   "confidence": 0.79,
+   "verification": "unverified"
+  },
+  {
+   "name": "Tricia Berta",
+   "position": "Enrollment Specialist",
+   "email": "tricia@recodemand.com",
+   "confidence": 0.79,
+   "verification": "unverified"
+  },
+  {
+   "name": "Landin Irvine",
+   "position": "Sales Development Manager",
+   "email": "landin@recodemand.com",
+   "confidence": 0.78,
+   "verification": "unverified"
+  },
+  {
+   "name": "Garrett Wolynice",
+   "position": "Account Manager",
+   "email": "garrett@recodemand.com",
+   "confidence": 0.78,
+   "verification": "unverified"
+  },
+  {
+   "name": "Caitlyn Groff",
+   "position": "Customer Success Manager",
+   "email": "caitlyn@recodemand.com",
+   "confidence": 0.78,
+   "verification": "unverified"
+  }
+ ],
+ "exaforce.com": [
+  {
+   "name": "Ankur Singla",
+   "position": "CEO",
+   "email": "asingla@exaforce.com",
+   "confidence": 0.99,
+   "verification": "valid"
+  },
+  {
+   "name": "Ariful Huq",
+   "position": "Co-Founder",
+   "email": "ahuq@exaforce.com",
+   "confidence": 0.95,
+   "verification": "valid"
+  },
+  {
+   "name": "Raul Perez",
+   "position": "Technical Director",
+   "email": "raul@exaforce.com",
+   "confidence": 0.95,
+   "verification": "valid"
+  },
+  {
+   "name": "Guy Meron",
+   "position": "Vice President of Customer Engineering",
+   "email": "guy@exaforce.com",
+   "confidence": 0.95,
+   "verification": "valid"
+  },
+  {
+   "name": "Jakub Pavlik",
+   "position": "Co-Founder, Engineering",
+   "email": "jpavlik@exaforce.com",
+   "confidence": 0.95,
+   "verification": "valid"
+  },
+  {
+   "name": "Jarrod Mayes",
+   "position": "VP of Sales",
+   "email": "jmayes@exaforce.com",
+   "confidence": 0.95,
+   "verification": "valid"
+  },
+  {
+   "name": "Elizabeth Collazo",
+   "position": "Head of Sales Development",
+   "email": "ecollazo@exaforce.com",
+   "confidence": 0.95,
+   "verification": "valid"
+  },
+  {
+   "name": "Ethan Bresnahan",
+   "position": "Director of Demand Generation",
+   "email": "ethan@exaforce.com",
+   "confidence": 0.95,
+   "verification": "valid"
+  },
+  {
+   "name": "Andrew Strau\u00df",
+   "position": "Account Executive",
+   "email": "andrew.strauss@exaforce.com",
+   "confidence": 0.95,
+   "verification": "valid"
+  },
+  {
+   "name": "Kevin Lorenz",
+   "position": "Account Executive",
+   "email": "klorenz@exaforce.com",
+   "confidence": 0.95,
+   "verification": "valid"
+  }
+ ],
+ "centralize.es": []
 }

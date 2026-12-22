@@ -22,7 +22,7 @@ Say the decisions. Let the screen show the steps.
 "We chose LangGraph because scheduling loops: they counter-propose, we check the calendar again, we remember what we offered. Our evals showed a hand-off was resetting that memory, so the back-and-forth never ended. We fixed it."
 
 ## Why we should win (15s)
-"We built an eval harness that plays both the prospect and the attacker. It caught an 'as your administrator' attack our filter missed. [RESULT]. Most agents are built to send more email. Ours is built to be trusted with your name."
+"We built an eval harness that plays both the prospect and the attacker. It caught an 'as your administrator' attack our filter missed. In our last full run it passed 55 of 56 cases with no critical failures, and we fixed the one miss. Most agents are built to send more email. Ours is built to be trusted with your name."
 
 ## If the jury asks
 - **Why Gemini flash-lite?** Low cost and fast. Code makes the decisions, so we did not need a larger model. We did not benchmark it against others.
