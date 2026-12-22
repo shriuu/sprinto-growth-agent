@@ -1,0 +1,7 @@
+"""Shared copy used by the outreach agent (single place to edit Sprinto positioning)."""
+SPRINTO_DESCRIPTION = "Sprinto sells compliance automation software for SOC 2, ISO 27001 and GDPR"
+REL_FULL = "Sprinto automates evidence collection and continuous monitoring for SOC 2, ISO 27001 and GDPR, so audit prep takes less engineering time."
+REL_SOFT = "Is audit readiness something on your radar? Sprinto (compliance automation) may be relevant."
+FOLLOW_QUESTION = "I wanted to ask how your team currently handles customer security reviews alongside product work."
+CTA_DEFAULT = "If it would help, would you be open to a 30-minute call next week to compare notes?"
+CTA_SHORT = "Open to a quick call?"
