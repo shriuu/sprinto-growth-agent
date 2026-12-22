@@ -45,3 +45,9 @@ GMAIL_APP_PASSWORD = "16 letters"
 4. Set sharing to public. Open the app a few minutes before judging (free apps sleep when idle).
 
 All outgoing mail goes to `info@dayoneconsulting.in` (hard-coded in `services/mailbox.py`). Replies in those threads are answered automatically.
+
+## Calendar
+Meeting confirmations carry a calendar invite inside the email (works with the app password alone).
+Optional, for real events on your own calendar: create an OAuth "Desktop app" client in Google Cloud with the Calendar API on, then
+`.venv/bin/python -m services.google_calendar_auth /path/to/client.json`, and paste the saved `data/gmail_token.json` into a `GOOGLE_TOKEN_JSON = '''...'''` secret.
+The only attendee ever invited is the hard-coded judging address.

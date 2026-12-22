@@ -1,10 +1,9 @@
-"""Session 3 checks: correction records, retrieval + score floor, disagreement score, fixed rules, safe Gmail delivery. Offline."""
+"""Session 3 checks: correction records, retrieval + score floor, disagreement score, fixed rules. Offline."""
 import os, sys, tempfile, json, base64, email
 os.environ.update(SPRINTO_DB_PATH=os.path.join(tempfile.mkdtemp(), "fb.db"), GEMINI_API_KEY="", HUNTER_API_KEY="", GMAIL_TEST_INBOX="test.inbox@example.com", GMAIL_LIVE_SEND="false")
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from database import db
 from agents import feedback_agent as F, outreach_agent as O
-from services import gmail_service as G
 db.init_db()
 
 
@@ -65,21 +64,4 @@ e6 = db.insert("emails", company_id=c6, contact_id=t6, subject="s", body="b", or
 try: O.approve_email(e6); raise SystemExit("FAIL: approved for a customer")
 except O.RuleViolation: pass
 
-print("[5] Gmail: approved only, always rerouted to the TEST inbox")
-class Fake:
-    sent = []
-    def users(self): return self
-    def messages(self): return self
-    def send(self, userId, body): Fake.sent.append(body); return self
-    def execute(self): return {"id": "msg123"}
-try: G.send_approved(e3["email_id"], svc=Fake()); raise SystemExit("FAIL: sent a rejected draft")
-except PermissionError: pass
-try: G.send_approved(e2["email_id"], svc=Fake()); raise SystemExit("FAIL: sent an unapproved (re-edited) draft")
-except PermissionError: pass
-O.approve_email(e2["email_id"])
-out = G.send_approved(e2["email_id"], svc=Fake())
-msg = email.message_from_bytes(base64.urlsafe_b64decode(Fake.sent[-1]["raw"]))
-assert out["sent_to"] == "test.inbox@example.com" and msg["To"] == "test.inbox@example.com" and "priya@payloop.io" not in msg.as_string().split("\n\n")[0].replace("intended for priya@payloop.io", "")
-assert "[TEST" in msg["Subject"] and db.get("emails", e2["email_id"])["sent_status"] == "SENT_TEST_INBOX" and out["live"] is False
-assert db.get("companies", c2)["prospect_status"] != "CONTACTED", "a test send is not outreach"
 print("\nSESSION 3 CHECKS PASSED")

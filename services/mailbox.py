@@ -44,7 +44,9 @@ def send(company_id, subject, body, email_id=None, reply_to_id=None, ics=None):
     m[MARK] = "1"
     if reply_to_id: m["In-Reply-To"], m["References"] = reply_to_id, reply_to_id
     m.set_content(body)
-    if ics: m.add_attachment(ics.encode(), maintype="text", subtype="calendar", filename="invite.ics")
+    if ics:   # a text/calendar "REQUEST" alternative is what makes Gmail show a real invite and add it to the recipient's calendar
+        m.add_alternative(ics, subtype="calendar", params={"method": "REQUEST"})
+        m.add_attachment(ics.encode(), maintype="application", subtype="ics", filename="invite.ics")
     try:
         _smtp_send(m); status, out = "SENT", (True, f"Sent to {RECIPIENT}")
     except smtplib.SMTPAuthenticationError:
@@ -77,7 +79,7 @@ def calendar_extras(meeting):
     link = "https://calendar.google.com/calendar/render?" + urlencode({"action": "TEMPLATE", "text": title, "dates": f"{s}/{e}"})
     ics = "\r\n".join(["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Sprinto Growth Agent//EN", "METHOD:REQUEST", "BEGIN:VEVENT",
                        f"UID:{uuid.uuid4()}@sprinto-agent", f"DTSTAMP:{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}", f"DTSTART:{s}", f"DTEND:{e}",
-                       f"SUMMARY:{title}", f"ORGANIZER:mailto:{config.GMAIL_ADDRESS}", f"ATTENDEE;RSVP=TRUE:mailto:{RECIPIENT}",
+                       f"SUMMARY:{title}", f"ORGANIZER:mailto:{config.GMAIL_ADDRESS}", f"ATTENDEE;ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:{RECIPIENT}", "SEQUENCE:0", "STATUS:CONFIRMED",
                        "END:VEVENT", "END:VCALENDAR", ""])
     return ics, link
 

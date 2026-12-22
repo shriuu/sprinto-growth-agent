@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 from database import db
 from services import calendar_service
 from utils import config
+from services.mailbox import RECIPIENT
 
 IST = ZoneInfo(config.MEETING_TZ)
 DUR = timedelta(minutes=config.MEETING_MINUTES)
@@ -113,16 +114,14 @@ def create_meeting(company_id, contact_id, start_time, now=None):
     if not v["valid"]:
         return {"ok": False, **v}
     co = db.get("companies", company_id)
-    ct = db.get("contacts", contact_id) if contact_id else None
-    live = bool(config.GMAIL_LIVE_SEND and ct and ct.get("email") and not ct.get("is_simulated"))
-    source, event_id, event_created = calendar_service.create_event(f"Sprinto intro call: {co['name']}", v["start"], v["end"], attendee=(ct or {}).get("email"), live_invite=live)
+    source, event_id, event_created = calendar_service.create_event(f"Sprinto intro call: {co['name']}", v["start"], v["end"], attendee=RECIPIENT)
     prop = [m for m in db.list_where("meetings", company_id=company_id, meeting_status="PROPOSED") if m["start_time"] == v["start"].isoformat()]
     vals = dict(company_id=company_id, contact_id=contact_id, start_time=v["start"].isoformat(), end_time=v["end"].isoformat(), meeting_status="CONFIRMED",
-                calendar_source=source, calendar_event_id=event_id, invite_sent=int(event_created and live))
+                calendar_source=source, calendar_event_id=event_id, invite_sent=int(event_created))
     if prop: db.update("meetings", prop[0]["meeting_id"], **vals); mid = prop[0]["meeting_id"]
     else: mid = db.insert("meetings", **vals)
     db.update("companies", company_id, prospect_status="MEETING_BOOKED")
-    note = (("Google Calendar event created and the prospect was invited by Google." if live else "Google Calendar event created on your calendar only (the prospect was NOT invited: live sending is off).") if event_created
+    note = (f"Google Calendar event created; Google invited {RECIPIENT}." if event_created
             else "SIMULATED calendar only: no real calendar event or invitation was created.")
     return {"ok": True, "meeting_id": mid, "calendar_source": source, "note": note, **v}
 

@@ -8,8 +8,8 @@ IST = ZoneInfo(config.MEETING_TZ)
 
 
 def _oauth_ok():
-    from services import gmail_service
-    return gmail_service.status()["ok"]
+    from services import google_calendar_auth as A
+    return A.token_info() is not None
 
 
 def mode():
@@ -17,18 +17,15 @@ def mode():
 
 
 def _cal_id():
-    return config.GCAL_CALENDAR_ID or "primary" if _oauth_ok() else config.GCAL_CALENDAR_ID
+    return config.GCAL_CALENDAR_ID or "primary"
 
 
 def _gcal():
     from googleapiclient.discovery import build
-    if _oauth_ok():       # your own Google sign-in (same one as Gmail): events land on your calendar
-        from google.oauth2.credentials import Credentials
-        from google.auth.transport.requests import Request
-        from services.gmail_service import SCOPES
-        creds = Credentials.from_authorized_user_file(config.GMAIL_TOKEN_FILE, SCOPES)
-        if creds.expired and creds.refresh_token: creds.refresh(Request())
-    else:                 # legacy: service account (cannot invite attendees)
+    if _oauth_ok():       # your own Google sign-in: events land on your calendar
+        from services import google_calendar_auth as A
+        creds = A.credentials()
+    else:                 # service account on a shared calendar (cannot invite attendees)
         from google.oauth2 import service_account
         creds = service_account.Credentials.from_service_account_file(config.GCAL_CREDENTIALS_FILE, scopes=["https://www.googleapis.com/auth/calendar"])
     return build("calendar", "v3", credentials=creds, cache_discovery=False)
@@ -51,18 +48,18 @@ def busy_intervals(day_start, day_end):
     return busy
 
 
-def create_event(summary, start, end, attendee=None, live_invite=False):
+def create_event(summary, start, end, attendee=None):
     """Returns (source, event_id, invite_sent). Creates a real Google event with a Meet link. The attendee is invited (and emailed by Google)
-    ONLY when live_invite is True; otherwise the event is created on your calendar alone."""
+    when given."""
     if mode() == "GOOGLE_CALENDAR":
         try:
             body = {"summary": summary, "start": {"dateTime": start.isoformat(), "timeZone": config.MEETING_TZ},
                     "end": {"dateTime": end.isoformat(), "timeZone": config.MEETING_TZ}}
             if _oauth_ok():
                 body["conferenceData"] = {"createRequest": {"requestId": f"sprinto-{int(start.timestamp())}", "conferenceSolutionKey": {"type": "hangoutsMeet"}}}
-            if attendee and live_invite: body["attendees"] = [{"email": attendee}]
+            if attendee and _oauth_ok(): body["attendees"] = [{"email": attendee}]
             ev = _gcal().events().insert(calendarId=_cal_id(), body=body, conferenceDataVersion=1 if _oauth_ok() else 0,
-                                         sendUpdates="all" if (attendee and live_invite) else "none").execute()
+                                         sendUpdates="all" if "attendees" in body else "none").execute()
             return "GOOGLE_CALENDAR", ev.get("id"), True
         except Exception as e:
             return "SIMULATED", None, False  # fall back, honestly labelled

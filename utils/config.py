@@ -14,10 +14,8 @@ GCAL_CREDENTIALS_FILE = os.getenv("GOOGLE_CALENDAR_CREDENTIALS_FILE", "").strip(
 GCAL_CALENDAR_ID = os.getenv("GOOGLE_CALENDAR_ID", "").strip()
 LEARNING_MIN_RECURRENCE = int(os.getenv("LEARNING_APPLY_MIN_RECURRENCE", "2") or 2)
 
-GMAIL_CREDENTIALS_FILE = os.getenv("GMAIL_CREDENTIALS_FILE", "").strip()
-GMAIL_TOKEN_FILE = os.getenv("GMAIL_TOKEN_FILE", str(ROOT / "data" / "gmail_token.json"))
-GMAIL_TEST_INBOX = os.getenv("GMAIL_TEST_INBOX", "").strip()
-GMAIL_LIVE_SEND = os.getenv("GMAIL_LIVE_SEND", "false").lower() == "true"   # off: every send is rerouted to the test inbox
+GOOGLE_TOKEN_JSON = os.getenv("GOOGLE_TOKEN_JSON", "").strip()            # optional: real Google Calendar on a server
+GOOGLE_TOKEN_FILE = os.getenv("GOOGLE_TOKEN_FILE", str(ROOT / "data" / "gmail_token.json"))
 
 # Gmail by app password (works on a deployed server). The RECIPIENT is deliberately not configurable: see services/mailbox.py
 GMAIL_ADDRESS = os.getenv("GMAIL_ADDRESS", "").strip()
@@ -37,5 +35,4 @@ MIN_GAP_MINUTES = 30  # "never back-to-back"
 
 def gemini_enabled(): return bool(GEMINI_API_KEY)
 def hunter_enabled(): return bool(HUNTER_API_KEY)
-def gmail_configured(): return bool(GMAIL_CREDENTIALS_FILE and Path(GMAIL_CREDENTIALS_FILE).exists() and GMAIL_TEST_INBOX)
 def gcal_enabled(): return bool(GCAL_CREDENTIALS_FILE and GCAL_CALENDAR_ID and Path(GCAL_CREDENTIALS_FILE).exists())

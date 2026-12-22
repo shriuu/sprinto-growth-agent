@@ -183,7 +183,7 @@ def run_pipeline(url, box):
         box.update(label=f"🟡 {name} · {q['decision']} · no contact found ({time.time()-t0:.0f}s)", state="complete", expanded=True)
         return {"company": name, "result": f"{q['decision']}: no contact", "state": "warn"}
     b = c["best"]
-    box.write(f"✓ {b['name']} · {b['designation']} · {b['email'] or 'no email'}" + (" · ⚠ SIMULATED" if b["is_simulated"] else ""))
+    box.write(f"✓ {b['name']} · {b['designation']} · {mailbox.RECIPIENT}" + (" · ⚠ SIMULATED" if b["is_simulated"] else ""))
     box.write("✍️ **Writing the email draft**")
     e = outreach_agent.generate_email(r["company_id"], b["contact_id"])
     box.write(f"✓ Draft written by {e['generated_by'].title()} · waiting for your approval (nothing is sent)")
@@ -360,10 +360,10 @@ elif page == "Contact Discovery":
     if cid and st.button("Find decision-maker", type="primary"):
         r = contact_agent.find_contacts(cid, demo_mode=demo_mode)
         if r["status"] == "FOUND":
-            b = r["best"]; (st.warning if b["is_simulated"] else st.success)(f"Best: {b['name']} · {b['designation']} · {b['email'] or 'no email'} ({b['discovery_source']})")
+            b = r["best"]; (st.warning if b["is_simulated"] else st.success)(f"Best: {b['name']} · {b['designation']} · {mailbox.RECIPIENT} ({b['discovery_source']})")
             if r.get("early_stage_rule"): st.info(f"Early-stage rule applied: about {r['headcount']} people, so the CTO / Founder is ranked first.")
         else: st.warning(f"{r['status']}: {r.get('reason', '')}")
-    rows = db.query("""SELECT c.contact_id, co.name company, c.name, c.designation, c.role_rank, c.email, c.email_confidence, c.verification_status,
+    rows = db.query(f"""SELECT c.contact_id, co.name company, c.name, c.designation, c.role_rank, '{mailbox.RECIPIENT}' AS sends_to,
                        c.discovery_source, CASE WHEN c.is_simulated=1 THEN '⚠ SIMULATED' ELSE 'real source' END label,
                        CASE WHEN c.needs_review=1 THEN 'review' ELSE '' END review FROM contacts c JOIN companies co USING(company_id) ORDER BY co.name, c.role_rank""")
     st.dataframe(df(rows), width="stretch", hide_index=True)
@@ -391,6 +391,7 @@ elif page == "Outreach Studio":
         em = db.get("emails", sel)
         l, r = st.columns([3, 2])
         with l:
+            st.markdown(f"**To:** `{mailbox.RECIPIENT}`")
             subj = st.text_input("Subject", em["subject"], key=f"s{sel}_{em['subject']}")
             body = st.text_area("Body", em["body"], height=300, key=f"b{sel}_{len(em['body'])}")
             why = st.text_input("Why did you change it? (optional, but it is what makes the system learn the right lesson)", key=f"why{sel}", placeholder="e.g. too generic; this segment cares about audit timelines")
