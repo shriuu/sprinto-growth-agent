@@ -155,12 +155,13 @@ def _escalate(st, why):
 def _picked(text, offered):
     """'the second one', 'option 2', '11am works': which of the times we offered did they mean?"""
     last = offered[-3:]
-    m = re.search(r"\b(first|second|third|1st|2nd|3rd)\b(?!\s+(?:week|quarter|half))|\b(?:option|slot|number)\s*([123])\b", text, re.I)
+    named_day = re.search(r"\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\b|\btomorrow\b|\b(?:jan(?:uary)?|feb(?:ruary)?|march|april|june|july|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b|\d(?:st|nd|rd|th)\s+(?:of\s+)?may\b", text, re.I)
+    m = re.search(r"\b(first|second|third|1st|2nd|3rd)\b(?!\s+(?:of\s+)?(?:week|quarter|half|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec))|\b(?:option|slot|number)\s*([123])\b", text, re.I)
     if m:
         i = {"first": 0, "1st": 0, "second": 1, "2nd": 1, "third": 2, "3rd": 2}.get((m[1] or "").lower(), int(m[2] or 1) - 1)
         return last[i] if i < len(last) else None
     m = re.search(r"\b(\d{1,2})(?::(\d\d))?\s?(am|pm)\b", text, re.I)
-    if m:
+    if m and not named_day:      # "Saturday at 11am" must never match our Wednesday 11am on the hour alone
         h = int(m[1]) % 12 + (12 if m[3].lower() == "pm" else 0)
         hit = [s for s in last if (datetime.fromisoformat(s).hour, datetime.fromisoformat(s).minute) == (h, int(m[2] or 0))]
         if len(hit) == 1: return hit[0]

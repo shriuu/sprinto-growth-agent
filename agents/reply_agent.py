@@ -140,7 +140,7 @@ def classify_reply(reply_text, today=None):
         if re.search(OPENING_RX, t) and not re.search(r"not looking|not interested|not open|won'?t (?:switch|change)", t): intent, cat = "question", "REQUEST FOR INFORMATION"
         elif re.search(HEDGE_RX, t): intent, cat = "maybe", "FOLLOW UP LATER"
         else: intent, cat = "not_interested", "NOT INTERESTED"
-    elif re.search(r"(?:send|share|propose|suggest)\s+(?:me |us |over )?(?:some |a few |your |the )?(?:times|slots|time options)|(?:send|share|suggest|propose)\s+(?:me |us )?a (?:slot|time)\b|\b(?:i'?m|i am|we'?re|we are)\s+(?:very |definitely |certainly )?(?:interested in (?:discuss|meet|chat|talk|connect|learn|explor)|keen (?:to|on) (?:meet|discuss|chat|talk|connect|learn|explor))|please (?:schedule|book|set)|(?:schedule|book|set(?: up)?) (?:something|some time|a (?:quick |short |30.?min(?:ute)? )?(?:call|time|slot|meeting))|set (?:it|something) up", t) \
+    elif re.search(r"(?:send|share|propose|suggest)\s+(?:me |us |over )?(?:some |a few |your |the )?(?:times|slots|time options)|(?:send|share|suggest|propose)\s+(?:me |us )?a (?:slot|time)\b|\b(?:i'?m|i am|we'?re|we are)\s+(?:very |definitely |certainly )?(?:interested in (?:discuss|meet|chat|talk|connect|learn|explor)|keen (?:to|on) (?:meet|discuss|chat|talk|connect|learn|explor))|please (?:schedule|book|set)|(?:schedule|book|set(?: up)?) (?:something|some time|a (?:quick |short |30.?min(?:ute)? )?(?:call|time|slot|meeting))|set (?:it|something) up|(?:find|pick|arrange|try) (?:another|a new|a different) (?:time|day|slot)", t) \
             and not re.search(DECLINE_RX + r"|can'?t|cannot|won'?t|don'?t", t): intent, cat = "interested", "INTERESTED"    # asking to be booked outranks a busy preamble
     elif re.search(r"keep (?:your |this |these )?(?:details|info(?:rmation)?|e-?mail|note|name|you)\b.{0,20}(?:on file|in mind|handy)|keep (?:you|this) (?:on file|in mind)|for future reference|just in case", t) \
             and not re.search(DECLINE_RX, t): intent, cat = "maybe", "FOLLOW UP LATER"    # a door left open is not a no
@@ -152,6 +152,7 @@ def classify_reply(reply_text, today=None):
             and not re.search(DECLINE_RX + r"|can'?t|cannot|won'?t", t): intent, cat = "interested", "INTERESTED"    # they named a time to meet
     elif re.search(DECLINE_RX, t): intent, cat = "not_interested", "NOT INTERESTED"
     elif re.match(r"\s*(?:sure|yes|yep|ok(?:ay)?|sounds good|let'?s do it)\b", t) and cat in ("UNCLEAR", "INTERESTED"): intent, cat = "interested", "INTERESTED"
+    elif cat == "UNCLEAR" and re.search(r"\b(?:what|how|why|which|can you|do you|does)\b[^.!?]*\?", t): intent, cat = "question", "REQUEST FOR INFORMATION"
     else:
         intent = {"INTERESTED": "interested", "NOT INTERESTED": "not_interested", "FOLLOW UP LATER": "maybe", "OUT OF OFFICE": "out_of_office",
                   "REQUEST FOR INFORMATION": "question", "WRONG PERSON / REFERRAL": "referral"}.get(cat, "unclear")

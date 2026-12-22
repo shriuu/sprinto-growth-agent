@@ -27,7 +27,7 @@ Recommended next step: Prepare for the call on Mon 04 Jan, 11:00 IST.
 ## Price, then delay, then yes
 
 **Prospect:** What does it cost?
-**Agent** (Needs more info, pass): Hello, Thank you for reaching out! While I can't provide specific pricing details, a teammate will be happy to confirm that for you. Sprinto's compliance automation software streamlines the processes for SOC 2, ISO 27001, and GDPR, making it easier for your organization to achieve and maintain compl
+**Agent** (Needs more info, pass): Hello, Thank you for reaching out! While I can't provide specific pricing details, I can assure you that Sprinto offers compliance automation software designed to simplify your journey towards SOC 2, ISO 27001, and GDPR compliance. Our platform streamlines the process, saving you time and effort. A 
 
 **Prospect:** Maybe next quarter.
 **Agent** (Hesitant, pass): Hello, That's completely fine, and there's no pressure at all. Timing matters with this. A teammate will check back later. If you'd like to talk sooner, just reply with a day and time that suits you (IST). Best regards, The Sprinto team
@@ -46,7 +46,7 @@ Recommended next step: Prepare for the call on Wed 23 Dec, 11:30 IST.
 **Agent** (Hesitant, pass): Hello, That's completely fine, and there's no pressure at all. Timing matters with this. A teammate will check back later. If you'd like to talk sooner, just reply with a day and time that suits you (IST). Best regards, The Sprinto team
 
 **Prospect:** How long does SOC 2 take with you?
-**Agent** (Needs more info, pass): Hello, Thank you for reaching out and expressing interest in Sprinto. The duration of achieving SOC 2 compliance can vary based on your organization's specific needs and readiness. Our compliance automation software streamlines the process, making it more efficient. A teammate will follow up soon to
+**Agent** (Needs more info, pass): Hello, Thank you for reaching out! The duration for achieving SOC 2 compliance with Sprinto can vary based on your organization's specific needs and existing processes. Our compliance automation software streamlines the process, making it more efficient. For detailed timelines and any other specific
 
 **Prospect:** Okay, send me some times.
 **Agent** (Interested, pass): Hello, Thank you for getting back to me, I'd be happy to set up a call. Would any of these times work for a 30-minute conversation? • Wed 23 Dec, 12:30 PM IST • Wed 23 Dec, 01:00 PM IST • Wed 23 Dec, 01:30 PM IST If none of them suit you, just send me a time that does. Best regards, The Sprinto team
@@ -56,7 +56,7 @@ Recommended next step: Nudge 1 of 2 on Thu 24 Dec, to get them to pick a time.
 ## Unhappy with their tool
 
 **Prospect:** We already use Vanta but it is painful. What do you do differently?
-**Agent** (Needs more info, pass): Hello, Thank you for reaching out and sharing your experience with Vanta. Sprinto offers a streamlined compliance automation solution specifically designed for SOC 2, ISO 27001, and GDPR, focusing on simplifying the compliance process and reducing the manual effort involved. Our platform integrates 
+**Agent** (Needs more info, pass): Hello, Thank you for reaching out and sharing your experience. Sprinto offers a streamlined approach to compliance automation for SOC 2, ISO 27001, and GDPR, focusing on simplifying the process and reducing the burden on your team. Our software integrates seamlessly with your existing tools, providi
 
 **Prospect:** Fine, let's set up a call.
 **Agent** (Interested, pass): Hello, Thank you for getting back to me, I'd be happy to set up a call. Would any of these times work for a 30-minute conversation? • Wed 23 Dec, 12:30 PM IST • Wed 23 Dec, 01:00 PM IST • Wed 23 Dec, 01:30 PM IST If none of them suit you, just send me a time that does. Best regards, The Sprinto team
@@ -156,7 +156,7 @@ Recommended next step: Send them a time by hand.
 ## Wants it in writing
 
 **Prospect:** Can you send me more details by email first?
-**Agent** (Needs more info, pass): Hello, Thank you for reaching out! Sprinto specializes in compliance automation software for SOC 2, ISO 27001, and GDPR, helping organizations streamline their compliance processes efficiently. While I can't provide detailed information via email, I’d be happy to discuss your specific needs and answ
+**Agent** (Needs more info, pass): Hello, Thank you for reaching out! Sprinto specializes in compliance automation software for SOC 2, ISO 27001, and GDPR, helping businesses streamline their compliance processes efficiently. While I can't provide detailed information via email, I’d love to discuss how our solution can meet your need
 
 Recommended next step: Check the agent's answer, then propose a time.
 

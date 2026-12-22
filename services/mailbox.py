@@ -133,7 +133,13 @@ def handle_reply(company_id, text, in_reply_to=None, msg_id=None, now=None, rece
         if db.list_where("mail_log", msg_id=msg_id): return None        # already handled
         from services import scraper
         dom = scraper.domain_of(db.get("companies", company_id)["website"])
-        blocked = bool(db.list_where("do_not_contact", domain=dom))          # suppressed before this message arrived
+        hit = db.list_where("do_not_contact", domain=dom)
+        if hit and hit[0]["reason"] == "not interested":      # they declined, then wrote back asking: answer. A removal request never reopens.
+            from agents import reply_agent as R
+            if not R.is_injection(text) and R.classify_reply(text)["intent"] in ("interested", "question"):
+                db.delete("do_not_contact", hit[0]["dnc_id"]); hit = []
+                log(company_id, f"{_name(company_id)} wrote back, so the conversation is open again")
+        blocked = bool(hit)                                                  # suppressed before this message arrived
         row = dict(msg_id=msg_id, company_id=company_id, direction="IN", subject="", body=text, status="RECEIVED")
         if received: row["created_at"] = received
         mail_id = db.insert("mail_log", **row)
