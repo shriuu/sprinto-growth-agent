@@ -81,8 +81,13 @@ CREATE TABLE IF NOT EXISTS crm_log (
   crm_id INTEGER PRIMARY KEY AUTOINCREMENT, company_id INTEGER, outcome TEXT, detail TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
 """
 
+SCHEMA += """
+CREATE TABLE IF NOT EXISTS usage (
+  usage_id INTEGER PRIMARY KEY AUTOINCREMENT, provider TEXT, model TEXT, in_tokens INTEGER, out_tokens INTEGER, created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+"""
+
 MIGRATIONS = {"companies": {"researched_at": "TEXT", "research_trace": "TEXT"}, "mail_log": {"kind": "TEXT", "label": "TEXT", "reason": "TEXT", "quote": "TEXT"}, "emails": {"retrieved_corrections": "TEXT", "gmail_message_id": "TEXT"}}
-TABLES = ["companies", "evidence", "contacts", "emails", "replies", "meetings", "learning_memory", "edit_log", "corrections", "do_not_contact", "agent_runs", "crm_log", "mail_log", "activity"]
+TABLES = ["companies", "evidence", "contacts", "emails", "replies", "meetings", "learning_memory", "edit_log", "corrections", "do_not_contact", "agent_runs", "crm_log", "mail_log", "activity", "usage"]
 PKS = {"companies": "company_id", "evidence": "evidence_id", "contacts": "contact_id", "emails": "email_id",
        "replies": "reply_id", "meetings": "meeting_id", "learning_memory": "memory_id", "edit_log": "edit_id",
-       "corrections": "correction_id", "do_not_contact": "dnc_id", "agent_runs": "run_id", "crm_log": "crm_id", "mail_log": "mail_id", "activity": "activity_id"}
+       "corrections": "correction_id", "do_not_contact": "dnc_id", "agent_runs": "run_id", "crm_log": "crm_id", "mail_log": "mail_id", "activity": "activity_id", "usage": "usage_id"}

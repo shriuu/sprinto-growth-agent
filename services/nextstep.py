@@ -13,8 +13,11 @@ def next_step(company_id):
     if meets: return f"Prepare for the call on {datetime.fromisoformat(meets[-1]['start_time']):%a %d %b, %H:%M} IST."
     if db.list_where("crm_log", company_id=company_id, outcome="no_reply") and co["prospect_status"] == "NO_REPLY": return "Closed: no reply. Nothing more is sent."
     log = db.list_where("mail_log", company_id=company_id, order_by="mail_id")
+    calls = db.list_where("meetings", company_id=company_id, order_by="meeting_id")
+    if calls and all(m["meeting_status"] == "CANCELLED" for m in calls): return "Call cancelled. Wait for them, or offer a new time."
     if not log:
         why = co["qualification_reason"] or ""
+        if co["qualification_status"] != "NOT A FIT" and (co["qualification_score"] or 0) < 40: return "No email: score below 40."
         if co["qualification_status"] == "NOT A FIT":
             reason = why.split("Short-circuit disqualifier: ")[1].split(". ")[0] if "Short-circuit disqualifier: " in why else "score below 40"
             return f"No email: {reason}."

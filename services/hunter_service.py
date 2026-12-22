@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 import requests
+from services import usage
 from utils import config
 
 last_error = None
@@ -25,6 +26,7 @@ def _search(domain, limit=10):  # free plan caps results at 10 per search
             except Exception: detail = ""
             last_error = f"Hunter HTTP {r.status_code}: {detail}"[:200]
             return None
+        usage.record("Hunter", "domain search")
         out = []
         for e in r.json().get("data", {}).get("emails", []):
             name = " ".join(x for x in [e.get("first_name"), e.get("last_name")] if x)

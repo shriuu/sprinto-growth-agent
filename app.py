@@ -14,6 +14,7 @@ except Exception:
 
 from utils import config
 import live_page
+import pages
 import selection
 from database import db, seed
 from services import mailbox, pipeline, gemini_service, followups
@@ -109,7 +110,10 @@ def pipeline_rows():
 # ───────────────────────── navigation
 st.sidebar.markdown("### Sprinto Growth")
 st.markdown(live_page.BASE_CSS, unsafe_allow_html=True)
-page = st.sidebar.radio("Menu", ["Live", "Dashboard", "Companies", "Inbox", "Quality"], key="nav", label_visibility="collapsed")
+MAIN, MORE = ["Live", "Intent", "Calendar", "Disagreement", "Cost"], ["Dashboard", "Companies", "Inbox", "Quality"]
+menu = MAIN + (MORE if st.session_state.get("more") else [])
+page = st.sidebar.radio("Menu", menu, key="nav", label_visibility="collapsed")
+st.sidebar.toggle("More pages", key="more")
 st.sidebar.markdown(f"<p class='muted' style='margin-top:2rem'>"
                     f"Email {'connected' if mailbox.configured() else 'not connected'}</p>", unsafe_allow_html=True)
 if "flash" in st.session_state: st.toast(st.session_state.pop("flash"))
@@ -321,4 +325,4 @@ def quality():
     if blocked: st.dataframe(pd.DataFrame(blocked)[["domain", "reason"]], hide_index=True, width="stretch")
 
 
-{"Live": live_page.render, "Dashboard": dashboard, "Companies": companies, "Inbox": inbox, "Quality": quality}[page]()
+{"Live": live_page.render, "Intent": pages.intent, "Calendar": pages.calendar, "Disagreement": pages.disagreement, "Cost": pages.cost, "Dashboard": dashboard, "Companies": companies, "Inbox": inbox, "Quality": quality}[page]()

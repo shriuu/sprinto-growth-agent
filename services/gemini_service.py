@@ -3,6 +3,7 @@ import json, re
 import time
 import requests
 from utils import config
+from services import usage
 
 last_error = None
 
@@ -21,6 +22,8 @@ def _openai(prompt, json_mode, temperature):
         r = requests.post("https://api.openai.com/v1/chat/completions", json=body, headers={"Authorization": f"Bearer {config.OPENAI_API_KEY}"}, timeout=40)
         if r.status_code != 200:
             last_error = f"OpenAI HTTP {r.status_code}"; return None
+        u = r.json().get("usage") or {}
+        usage.record("OpenAI", config.OPENAI_MODEL, u.get("prompt_tokens"), u.get("completion_tokens"))
         text = r.json()["choices"][0]["message"]["content"].strip()
         return text.removeprefix("```json").removeprefix("```").removesuffix("```").strip() if json_mode else text
     except Exception as e:
@@ -53,6 +56,8 @@ def _gemini(prompt, json_mode, temperature):
             if r.status_code != 200:
                 last_error = f"Gemini HTTP {r.status_code}"
                 return None
+            u = r.json().get("usageMetadata") or {}
+            usage.record("Gemini", config.GEMINI_MODEL, u.get("promptTokenCount"), u.get("candidatesTokenCount"))
             return r.json()["candidates"][0]["content"]["parts"][0]["text"]
         except Exception as e:  # network, parsing, safety block
             last_error = f"Gemini error: {type(e).__name__}"

@@ -48,6 +48,13 @@ def busy_intervals(day_start, day_end):
     return busy
 
 
+def cancel_event(event_id):
+    """Remove the event and let Google tell the invitee. True if Google did it."""
+    if not event_id or mode() != "GOOGLE_CALENDAR": return False
+    try: _gcal().events().delete(calendarId=_cal_id(), eventId=event_id, sendUpdates="all").execute(); return True
+    except Exception: return False
+
+
 def meet_link(event_id):
     """The Google Meet link of an event we created, or ''."""
     try: return _gcal().events().get(calendarId=_cal_id(), eventId=event_id).execute().get("hangoutLink", "")

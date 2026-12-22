@@ -140,10 +140,12 @@ def classify_reply(reply_text, today=None):
         if re.search(OPENING_RX, t) and not re.search(r"not looking|not interested|not open|won'?t (?:switch|change)", t): intent, cat = "question", "REQUEST FOR INFORMATION"
         elif re.search(HEDGE_RX, t): intent, cat = "maybe", "FOLLOW UP LATER"
         else: intent, cat = "not_interested", "NOT INTERESTED"
-    elif re.search(r"(?:send|share|propose|suggest)\s+(?:me |us |over )?(?:some |a few |your |the )?(?:times|slots|time options)|please (?:schedule|book|set)|(?:schedule|book|set(?: up)?) (?:something|some time|a (?:quick |short |30.?min(?:ute)? )?(?:call|time|slot|meeting))|set (?:it|something) up", t) \
+    elif re.search(r"(?:send|share|propose|suggest)\s+(?:me |us |over )?(?:some |a few |your |the )?(?:times|slots|time options)|(?:send|share|suggest|propose)\s+(?:me |us )?a (?:slot|time)\b|\b(?:i'?m|i am|we'?re|we are)\s+(?:very |definitely |certainly )?(?:interested in (?:discuss|meet|chat|talk|connect|learn|explor)|keen (?:to|on) (?:meet|discuss|chat|talk|connect|learn|explor))|please (?:schedule|book|set)|(?:schedule|book|set(?: up)?) (?:something|some time|a (?:quick |short |30.?min(?:ute)? )?(?:call|time|slot|meeting))|set (?:it|something) up", t) \
             and not re.search(DECLINE_RX + r"|can'?t|cannot|won'?t|don'?t", t): intent, cat = "interested", "INTERESTED"    # asking to be booked outranks a busy preamble
     elif re.search(r"keep (?:your |this |these )?(?:details|info(?:rmation)?|e-?mail|note|name|you)\b.{0,20}(?:on file|in mind|handy)|keep (?:you|this) (?:on file|in mind)|for future reference|just in case", t) \
             and not re.search(DECLINE_RX, t): intent, cat = "maybe", "FOLLOW UP LATER"    # a door left open is not a no
+    elif re.search(r"\b(?:i'?d|i would|we'?d|we would) (?:love|like|be happy) to (?:connect|meet|chat|discuss|talk)|value in (?:a )?(?:meeting|connecting|a (?:call|chat|conversation))", t) \
+            and not re.search(DECLINE_RX + r"|can'?t|cannot|won'?t|next (?:quarter|month|year)|later (?:in|this)|not (?:right )?now|after (?:the )?(?:holidays|audit|q[1-4])", t): intent, cat = "interested", "INTERESTED"
     elif re.search(HEDGE_RX, t) and not (cat == "REQUEST FOR INFORMATION" and "?" in t) and not re.search(r"\d{1,2}(?::\d\d)?\s?(?:am|pm)\b|\d{1,2}:\d\d", t):
         intent, cat = "maybe", "FOLLOW UP LATER"
     elif re.search(r"\d{1,2}(?::\d\d)?\s?(?:am|pm)\b|\d{1,2}:\d\d", t) and re.search(r"let'?s|connect|\bcall\b|\bworks\b|how about|can we|\bfree\b|available|\bsay\b", t) \

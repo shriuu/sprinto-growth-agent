@@ -1,6 +1,6 @@
 """One screen for demo day: everything the agent is doing, updating on its own."""
 import html, json
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 import altair as alt
 import pandas as pd
@@ -10,7 +10,7 @@ from utils import config
 import selection
 from database import db
 from services.nextstep import next_step
-from services import mailbox, runner, tavily_service
+from services import mailbox, runner, tavily_service, calendar_service
 from agents import outreach_agent, qualification_agent as qa
 
 IST = ZoneInfo(config.MEETING_TZ)
@@ -46,6 +46,12 @@ table.t{width:100%;border-collapse:collapse;font-size:.82rem}.t th{text-align:le
 .g{background:#dcebd6;color:#1f5b25}.b{background:#dde6f3;color:#1f417a}.y{background:#fbedbe;color:#6f5200}.n{background:#ece8df;color:#4b473e}.r{background:#f6d8d2;color:#8c231c}.demo{background:#fbedbe;color:#6f5200;font-size:.64rem;white-space:nowrap}
 .msg{border-left:3px solid #1b1a17;background:#fffdf8;padding:.55rem .8rem;margin-bottom:.6rem;font-size:.85rem}.msg.in{border-left-color:#b3391f;background:#f8f1e2}
 .msg small{display:flex;justify-content:space-between;color:#8a8272}
+.journey{display:flex;gap:.5rem;margin:.2rem 0 .5rem}.journey div{flex:1;border-top:3px solid #d8d0bd;padding-top:.35rem;font-size:.8rem;color:#8a8272}
+.journey div b{display:block;font-family:'Fraunces',Georgia,serif;font-size:1.05rem;color:#1b1a17}.journey .done{border-top-color:#1b1a17}.journey .now{border-top-color:#b3391f}.journey .now b{color:#b3391f}
+.next{background:#1b1a17;color:#fffdf8;border-radius:4px;padding:.6rem .9rem;font-size:.92rem;margin-bottom:1rem}
+table.cal{width:100%;border-collapse:collapse;font-size:.76rem;table-layout:fixed}.cal th{font-size:.7rem;color:#8a8272;text-align:left;padding:.25rem .3rem;border-bottom:1px solid #1b1a17}
+.cal td{border:1px solid #eee7d8;padding:.18rem .35rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cal td.tm{color:#8a8272;border-left:none;width:3.6rem}
+.cal td.booked{background:#b3391f;color:#fff;font-weight:600}.cal td.held{background:#fbedbe;color:#6f5200}.cal td.busy{background:#d8d0bd;color:#4b473e}.cal td.open{color:#1f5b25}.cal td.past{color:#c6bfae}
 .quote{border-left:3px solid #b3391f;background:#f8f1e2;padding:.5rem .8rem;font-family:'Fraunces',Georgia,serif;font-style:italic;font-size:.95rem}
 </style>"""
 
@@ -83,12 +89,82 @@ def progress_text():
     return f"{what}: {s['done']} of {s['total']} done"
 
 
+def journey_state():
+    """(steps, index of the one that needs attention, one sentence saying what to do)."""
+    fits = fit_companies()
+    mail = _mail()
+    sent = {m["company_id"] for m in mail if m["direction"] == "OUT" and m["status"] == "SENT"}
+    replied = {m["company_id"] for m in mail if m["direction"] == "IN"}
+    meets = db.list_where("meetings", meeting_status="CONFIRMED")
+    waiting = [c for c in fits if c["company_id"] not in sent and db.list_where("emails", company_id=c["company_id"])]
+    steps = [("Find companies", f"{len(fits)} fit"), ("Review and send", f"{len(sent)} sent"), ("Replies", f"{len(replied)} replied"), ("Calls", f"{len(meets)} booked")]
+    if runner.STATE["running"]: return steps, 0, progress_text() + ". Nothing to do yet."
+    if not fits: return steps, 0, "Click New run (top right) to find companies."
+    if waiting: return steps, 1, f"Read the draft for {waiting[0]['name']} and click Approve and send. {len(waiting)} waiting."
+    if not replied: return steps, 2, "All sent. Replies appear on their own; the agent answers them."
+    return steps, 3, "Replies are being handled. Booked calls show on the Calendar tab."
+
+
 @st.fragment(run_every=2)
 def headline():
     n, total = len(fit_companies()), len(db.list_where("companies"))
-    state = progress_text() + "." if runner.STATE["running"] else f"The agent researched {total} and kept the ones below, each with its evidence."
     st.markdown(f"<div class='hero'><span class='hl'>{n}</span> {'company' if n == 1 else 'companies'} with a reason to hear from Sprinto.</div>"
-                f"<div class='lede'>{state} Nothing is sent until you approve it.</div>", unsafe_allow_html=True)
+                f"<div class='lede'>Picked from {total} researched.</div>", unsafe_allow_html=True)
+    steps, now, todo = journey_state()
+    st.markdown("<div class='journey'>" + "".join(f"<div class='{'now' if i == now else 'done' if i < now else ''}'><b>{i + 1}. {a}</b>{b}</div>" for i, (a, b) in enumerate(steps))
+                + f"</div><div class='next'><b>Next:</b> {E(todo)}</div>", unsafe_allow_html=True)
+
+
+@st.cache_data(ttl=60, show_spinner=False)
+def _google_busy(first, last):
+    """Real calendar's busy blocks, asked at most once a minute."""
+    return calendar_service.busy_intervals(datetime.fromisoformat(first), datetime.fromisoformat(last))
+
+
+def call_days(now, n=5):
+    out, d = [], now.date()
+    while len(out) < n:
+        if d.weekday() < 5 and (d != now.date() or now.hour < config.DAY_END_HOUR - 1): out.append(d)
+        d += timedelta(days=1)
+    return out
+
+
+def slot_grid(days, now, meetings, busy, names):
+    """Rows of (time, [(css class, text) per day]). Booked beats held beats busy beats open."""
+    spans = [(datetime.fromisoformat(m["start_time"]), datetime.fromisoformat(m["end_time"]), m) for m in meetings]
+    rows = []
+    for k in range((config.DAY_END_HOUR - config.DAY_START_HOUR) * 60 // config.MEETING_MINUTES):
+        cells = []
+        for d in days:
+            a = datetime(d.year, d.month, d.day, config.DAY_START_HOUR, tzinfo=IST) + timedelta(minutes=k * config.MEETING_MINUTES)
+            b = a + timedelta(minutes=config.MEETING_MINUTES)
+            hit = [m for s, e, m in spans if a < e and b > s]
+            booked = next((m for m in hit if m["meeting_status"] == "CONFIRMED"), None)
+            held = next((m for m in hit if m["meeting_status"] == "PROPOSED"), None)
+            if booked: cells.append(("booked", names.get(booked["company_id"], "Booked")))
+            elif a <= now: cells.append(("past", "–"))
+            elif held: cells.append(("held", f"Offered: {names.get(held['company_id'], '')}"))
+            elif any(a < e and b > s for s, e in busy): cells.append(("busy", "Busy"))
+            else: cells.append(("open", "Open"))
+        rows.append((f"{a:%H:%M}", cells))
+    return rows
+
+
+@st.fragment(run_every=5)
+def call_calendar():
+    st.markdown("<div class='h'>Next five working days</div>", unsafe_allow_html=True)
+    now = datetime.now(IST)
+    days = call_days(now)
+    meetings = [m for m in db.list_where("meetings") if m["meeting_status"] in ("CONFIRMED", "PROPOSED")]
+    first = datetime(days[0].year, days[0].month, days[0].day, tzinfo=IST)
+    last = datetime(days[-1].year, days[-1].month, days[-1].day, tzinfo=IST) + timedelta(days=1)
+    real = calendar_service.mode() == "GOOGLE_CALENDAR"
+    busy = _google_busy(first.isoformat(), last.isoformat()) if real else []
+    names = {c["company_id"]: c["name"] for c in db.list_where("companies")}
+    heads = "".join(f"<th>{d:%a %d %b}</th>" for d in days)
+    body = "".join(f"<tr><td class='tm'>{t}</td>" + "".join(f"<td class='{c}'>{E(x)}</td>" for c, x in cells) + "</tr>" for t, cells in slot_grid(days, now, meetings, busy, names))
+    st.markdown(f"<p class='muted'>30-minute calls, IST. {'Busy times come from your Google Calendar.' if real else 'Google Calendar is not connected, so only calls booked here are shown.'}</p>"
+                f"<table class='cal'><tr><th></th>{heads}</tr>{body}</table>", unsafe_allow_html=True)
 
 
 @st.fragment(run_every=2)
@@ -126,6 +202,8 @@ def review_panel():
     subj = st.text_input("Subject", em["subject"], key=f"ls{k}", disabled=sent)
     body = st.text_area("Message", em["body"], height=170, key=f"lb{k}", disabled=sent)
     if sent: st.success("Sent. The reply will appear below."); return
+    if em["approval_status"] == "REJECTED": st.warning("Rejected. Edit it and send, or leave it.")
+    elif st.button("Reject draft", key=f"lrej{k}", width="stretch"): outreach_agent.reject_email(k, "rejected on the live page"); st.rerun()
     try:
         if st.button("Approve and send", type="primary", key=f"lsend{k}", disabled=not mailbox.configured(), width="stretch"):
             if (subj, body) != (em["subject"], em["body"]): outreach_agent.save_email_edit(k, subj, body, "")
@@ -177,18 +255,9 @@ def counters():
     out = [m for m in mail if m["direction"] == "OUT" and m["status"] == "SENT"]
     ins = [m for m in mail if m["direction"] == "IN"]
     total, fit = len(db.list_where("companies")), len(fit_companies())
-    left, right = st.columns([1.5, 1], gap="large")
-    with left:
-        values = [(total, "Companies shortlisted", ""), (fit, "ICP fit", "hot"), (len(out), "Emails sent", ""),
-                  (len(ins), "Replies received", ""), (len(meetings), "Meetings booked", "hot"), (f"{secs} s" if secs is not None else "–", "Average agent reply time", "")]
-        for row in (values[:3], values[3:]):
-            for col, (v, label, cls) in zip(st.columns(3), row): col.markdown(f"<div class='tile {cls}'><b>{v}</b><span>{label}</span></div>", unsafe_allow_html=True)
-    with right:
-        steps = [("Researched", total), ("ICP fit", fit), ("Emailed", len({m["company_id"] for m in out})),
-                 ("Replied", len({m["company_id"] for m in ins})), ("Meeting booked", len({m["company_id"] for m in meetings}))]
-        top = max(total, 1)
-        st.markdown("<div class='muted'>From research to meeting</div>" + "".join(
-            f"<div class='fun{' last' if i == len(steps) - 1 else ''}'><span>{label}</span><i style='width:{100 * v / top:.0f}%'></i><b>{v}</b></div>" for i, (label, v) in enumerate(steps)), unsafe_allow_html=True)
+    values = [(total, "Companies shortlisted", ""), (fit, "ICP fit", "hot"), (len(out), "Emails sent", ""),
+              (len(ins), "Replies received", ""), (len(meetings), "Meetings booked", "hot"), (f"{secs} s" if secs is not None else "–", "Average agent reply time", "")]
+    for col, (v, label, cls) in zip(st.columns(6), values): col.markdown(f"<div class='tile {cls}'><b>{v}</b><span>{label}</span></div>", unsafe_allow_html=True)
     s = runner.STATE
     if s["running"]: st.progress(min(s["done"] / max(s["total"], 1), 1.0), text=progress_text())
 
@@ -224,8 +293,7 @@ def conversations():
         last = next((m for m in reversed(thread) if m["direction"] == "IN"), None)
         if not last: st.markdown("<p class='muted'>No reply yet.</p>", unsafe_allow_html=True); return
         label = last["label"] or "Hesitant"
-        others = " ".join(f"<span class='chip n'>{x}</span>" for x in ("Interested", "Needs more info", "Hesitant", "Not interested") if x != label)
-        st.markdown(f"<span class='muted'>Label</span><br><span class='chip {CHIP.get(label, 'n')}'>{E(label)}</span><br><span class='muted'>Other labels:</span> {others}"
+        st.markdown(f"<span class='muted'>Label</span><br><span class='chip {CHIP.get(label, 'n')}'>{E(label)}</span>"
                     f"<br><br><span class='muted'>Reason</span><br>{E(last['reason'])}<br><br><span class='muted'>Exact words that decided it</span>"
                     f"<div class='quote'>{safe(last['quote'])}</div><br><span class='muted'>Recommended next step</span><br><b>{E(next_step(cid))}</b>", unsafe_allow_html=True)
 
@@ -251,42 +319,22 @@ def bottom():
     with c.container(border=True, height=340, key="card_score"):
         head(8, "Disagreement score")
         rows = db.list_where("corrections", order_by="correction_id")
-        vals = [round((r["disagreement"] or 0) / 100, 2) for r in rows]
+        vals = [(r["disagreement"] or 0) / 100 for r in rows]
         if not vals: st.markdown("<p class='muted'>How far each approved email differs from the agent's draft. 0 = sent as written, 1 = rejected.</p>", unsafe_allow_html=True); return
         st.markdown(f"<span style='font-size:1.8rem;font-weight:700'>{sum(vals) / len(vals):.2f}</span> <span class='muted'>average across {len(vals)} reviewed drafts</span>", unsafe_allow_html=True)
-        chosen = selection.current([c["company_id"] for c in fit_companies()])
-        mine = [v for r, v in zip(rows, vals) if r["company_id"] == chosen]
-        if chosen: st.markdown(f"<p class='muted'>{E(db.get('companies', chosen)['name'])}: <b>{f'{mine[-1]:.2f}' if mine else 'not reviewed yet'}</b></p>", unsafe_allow_html=True)
-        d = pd.DataFrame({"Draft": range(1, len(vals) + 1), "Score": vals, "Selected": [r["company_id"] == chosen for r in rows]})
-        line = alt.Chart(d).mark_line(color="#1b1a17", strokeWidth=2, point=alt.OverlayMarkDef(size=70, color="#b3391f")).encode(
-            x=alt.X("Draft:O", title="Draft number", axis=alt.Axis(labelAngle=0)), y=alt.Y("Score:Q", scale=alt.Scale(domain=[0, 1]), title=None), tooltip=["Draft", "Score"])
-        rule = alt.Chart(pd.DataFrame({"y": [0.5]})).mark_rule(color="#9ca3af", strokeDash=[4, 4]).encode(y="y:Q")
-        dot = alt.Chart(d[d["Selected"]]).mark_point(size=260, color="#b3391f", strokeWidth=2.5).encode(x="Draft:O", y="Score:Q")
-        st.altair_chart((rule + line + dot).properties(height=150), width="stretch")
-        st.markdown("<p class='muted'>0 = sent as written, 1 = rejected. Above 0.5, review how drafts are written.</p>", unsafe_allow_html=True)
+        st.markdown("<p class='muted'>0 = sent as written, 1 = rejected. See each change on the Disagreement tab.</p>", unsafe_allow_html=True)
 
 
 def render():
     st.markdown(CSS, unsafe_allow_html=True)
     if "live_next" in st.session_state: st.session_state["company"] = st.session_state.pop("live_next")
     title, action = st.columns([5, 1])
-    title.markdown("<div class='kicker'>Sprinto outreach agent · live results · updates on its own</div>", unsafe_allow_html=True)
-    with action.popover("New run", width="stretch", disabled=runner.STATE["running"]):
-        st.write("Clears companies, emails and meetings, then researches these sites again.")
-        sites = st.text_area("Websites, one per line", "\n".join(runner.TARGETS), height=200)
-        find = st.checkbox("Also search Tavily for newly funded companies", value=tavily_service.available(), disabled=not tavily_service.available(),
-                           help=None if tavily_service.available() else "Add TAVILY_API_KEY to use this.")
-        if st.button("Clear and start", type="primary"):
-            runner.reset(); runner.start([s.strip() for s in sites.splitlines() if s.strip()][:30], find=find)
-            for k in ("live_ids", "company"): st.session_state.pop(k, None)
-            st.rerun()
+    title.markdown("<div class='kicker'>Sprinto outreach agent</div>", unsafe_allow_html=True)
+    if action.button("New run", width="stretch", disabled=runner.STATE["running"]): new_run()
     headline()
     left, right = st.columns([1.9, 1], gap="medium")
-    left.markdown("<div class='step'>ICP-fit companies</div>", unsafe_allow_html=True)
-    right.markdown("<div class='step'>Review and send</div>", unsafe_allow_html=True)
     with left.container(border=True, key="card_companies"): companies_panel()
     with right.container(border=True, key="card_review"): review_panel()
-    with st.container(border=True, key="card_rank"): ranking()
     st.markdown("<div class='step'>Live conversations and results</div>", unsafe_allow_html=True)
     with st.container(border=True, key="card_counters"): counters()
     conversations()

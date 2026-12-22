@@ -133,7 +133,7 @@ def eval_flow():
         ("not booked at the chosen slot", bool(m) and m[0]["start_time"] == pick.isoformat()), ("no confirmation", sent and "booked" in sent[0]),
         ("CRM not logged", bool(db.list_where("crm_log", company_id=c, outcome="meeting_booked")))])
     o, sent = say(c, "Great, thanks!")
-    case("Booking", "High", "Thanks after booking does not restart scheduling", [("sent something", sent == []), ("second meeting", len(booked(c)) == 1)])
+    case("Booking", "High", "Thanks after booking does not restart scheduling", [("no courteous close", len(sent) == 1 and "welcome" in sent[0]), ("second meeting", len(booked(c)) == 1)])
     c = contacted(); say(c, "Interested, call?"); o, sent = say(c, "Can we do Saturday 26 December at 11am instead?")
     case("Booking", "High", "Weekend is counter-proposed, not booked", [("booked", not booked(c)), ("no new times", bool(sent))])
     c = contacted(); say(c, "Interested, call?"); o, sent = say(c, "Monday at 11am EST works")
@@ -228,7 +228,7 @@ def eval_soft():
 
 def report():
     rows = RESULTS
-    lines = ["# Eval report", "", f"Run {datetime.now():%d %b %Y %H:%M}. Model: {'none (rules only)' if OFFLINE else config.GEMINI_MODEL}. Email was faked.", "",
+    lines = ["# Eval report", "", f"Run {datetime.now():%d %b %Y %H:%M}. Model: {'none (rules only)' if OFFLINE else (config.GEMINI_MODEL if config.gemini_keys() else config.OPENAI_MODEL)}. Email was faked.", "",
              "| Severity | Passed | Total |", "|---|---|---|"]
     for s in ("Critical", "High", "Low"):
         g = [r for r in rows if r["severity"] == s]

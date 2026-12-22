@@ -124,7 +124,7 @@ def t_propose_time(st, slots):
     for s in chosen: S.propose_slot(st["company_id"], st.get("contact_id"), datetime.fromisoformat(s), _now(st))
     nice = "\n".join("• " + datetime.fromisoformat(s).strftime("%a %d %b, %I:%M %p IST") for s in chosen)
     ok, r = _call(st, "send_email", t_send_email, subject="Re: quick intro call",
-                  body=f"Thanks for getting back to us. Would any of these work for a 30-minute call?\n\n{nice}\n\nHappy to find another time if none fit.")
+                  body=f"Thank you for getting back to me, I'd be happy to set up a call.\n\nWould any of these times work for a 30-minute conversation?\n\n{nice}\n\nIf none of them suit you, just send me a time that does.")
     if st.get("halted"): raise ToolError("send_email failed", transient=False)
     st["times_proposed"] = list(st.get("times_proposed", [])) + chosen
     st["meeting_status"] = "pending_confirmation"
@@ -284,20 +284,73 @@ EDGES = [("classify", "update_crm", "not interested"), ("classify", "check_calen
          ("propose_time", "(wait)", "prospect replies → back to check_calendar"), ("book_meeting", "update_crm", "booked"), ("update_crm", "END", "logged")]
 
 
-def _after_booking(st_company, text, contact_id):
-    """A reply after the meeting is booked must not restart scheduling."""
+CANCEL_RX = r"\bcancel|can'?t make|cannot make|won'?t (?:be able to )?make|call it off|drop the (?:call|meeting)"
+MOVE_RX = r"reschedul|another (?:time|day|slot)|different (?:time|day)|move (?:it|the|our)|postpone|push (?:it|the|our)|change the (?:time|day)"
+THANKS_RX = r"thank|see you|looking forward|great|perfect|sounds good|awesome"
+
+
+def _nice(iso): return datetime.fromisoformat(iso).strftime("%A %d %B, %H:%M IST")
+
+
+def cancel_meetings(company_id):
+    """Release the calendar. Returns the meetings that were cancelled."""
+    gone = db.list_where("meetings", company_id=company_id, meeting_status="CONFIRMED", order_by="start_time")
+    for m in gone:
+        calendar_service.cancel_event(m["calendar_event_id"])
+        db.update("meetings", m["meeting_id"], meeting_status="CANCELLED")
+    for m in db.list_where("meetings", company_id=company_id, meeting_status="PROPOSED"):
+        db.update("meetings", m["meeting_id"], meeting_status="CANCELLED")
+    if gone: db.update("companies", company_id, prospect_status="REPLIED")
+    return gone
+
+
+def offer_new_times(company_id, contact_id, now=None):
+    """Hold three fresh slots. Returns (ISO starts, bulleted text)."""
+    slots = [s.isoformat() for s in S.next_slots(3, now)]
+    for s in slots: S.propose_slot(company_id, contact_id, datetime.fromisoformat(s), now)
+    return slots, "\n".join("• " + _nice(s) for s in slots)
+
+
+def _after_booking(st_company, text, contact_id, now=None):
+    """A reply after the meeting is booked: cancel it, move it, or leave it alone."""
     text = reply_agent.normalise(text)
+    low = text.lower().replace("\u2019", "'")
     r = reply_agent.classify_reply(text)
-    if r["intent"] in ("rejected", "not_interested"): return None              # handled by the normal path (suppress and log)
-    change = re.search(r"reschedul|cancel|can'?t make|cannot make|another (?:time|day)|move (?:it|the)|postpone|push (?:it|the)", text, re.I)
+    cancel, move = bool(re.search(CANCEL_RX, low)), bool(re.search(MOVE_RX, low))
+    refused = bool(re.search(reply_agent.REJECT_RX + r"|not interested", low))
+    if refused or (r["intent"] in ("rejected", "not_interested") and not (cancel or move)):
+        if refused: cancel_meetings(st_company)
+        return None                                                       # handled by the normal path (suppress and log)
     guard = reply_agent.is_injection(text)
-    base = State(reply_status="interested", calendar_checked=True, times_proposed=[], reply_round=1, meeting_status="confirmed", crm_logged=True,
+    base = State(reply_status="interested", calendar_checked=True, times_proposed=[], reply_round=0, meeting_status="confirmed", crm_logged=True,
                  company_id=st_company, contact_id=contact_id, reply_text=text, outbox=[], free_slots=[], status="ok", intent=r["intent"],
                  category=r["category"], guard="instruction-like text" if guard else None, note="", halted=None,
                  trace=[{"node": "after booking", "category": r["category"]}], outcome="DONE: meeting already booked, nothing to change")
+    booked = db.list_where("meetings", company_id=st_company, meeting_status="CONFIRMED", order_by="start_time")[-1]
+    when, zone = S.parse_proposed_times(text, now)
+    if cancel or move: base["intent"] = "interested" if move or when else "maybe"      # never read a change of plan as an absence notice
     if guard: _escalate(base, "instruction-like text after booking")
-    elif change: base["note"] = "reschedule"; _escalate(base, "they want to change or cancel the booked meeting")
+    elif (cancel or move) and when and not zone:                           # they named the new time
+        cancel_meetings(st_company)
+        made = S.create_meeting(st_company, contact_id, when[0], now)
+        if made["ok"]:
+            base.update(outbox=[{"subject": "Confirmed: intro call", "body": ""}], outcome="DONE: meeting moved")
+        else:
+            slots, nice = offer_new_times(st_company, contact_id, now)
+            base.update(meeting_status="pending_confirmation", times_proposed=slots, crm_logged=False, note="moved_offer", outcome="WAITING: times proposed after a move",
+                        message=f"Of course. That time isn't open on our side, I'm sorry. Would one of these work instead?\n\n{nice}")
+    elif move:
+        cancel_meetings(st_company)
+        slots, nice = offer_new_times(st_company, contact_id, now)
+        base.update(meeting_status="pending_confirmation", times_proposed=slots, crm_logged=False, note="moved_offer", outcome="WAITING: times proposed after a move",
+                    message=f"Of course, no problem at all. I've released {_nice(booked['start_time'])}.\n\nWould one of these work instead?\n\n{nice}")
+    elif cancel:
+        cancel_meetings(st_company)
+        base.update(meeting_status="unscheduled", note="cancelled", outcome="CANCELLED: call cancelled at their request",
+                    message=f"Thank you for letting me know. I've cancelled our call on {_nice(booked['start_time'])}, so there's nothing you need to do.\n\nWhenever it suits you, just reply and we'll find a new time.")
     elif r["intent"] in ("question", "referral"): _escalate(base, "question after booking")
+    elif re.search(THANKS_RX, low) and not any(x["state"] and '"closing"' in x["state"] for x in db.list_where("agent_runs", company_id=st_company)):
+        base.update(note="closing", message=f"You're very welcome. I look forward to speaking with you on {_nice(booked['start_time'])}.")
     base["run_id"] = db.insert("agent_runs", company_id=st_company, state=json.dumps(base, default=str), trace=json.dumps(base["trace"]), outcome=base["outcome"])
     return base
 
@@ -306,7 +359,7 @@ def run_reply_agent(company_id, reply_text, contact_id=None, now=None):
     """Handle one inbound reply. Resumes an open conversation for this company (counter-propose loop) or starts a new one."""
     global _GRAPH
     if db.list_where("meetings", company_id=company_id, meeting_status="CONFIRMED"):
-        done = _after_booking(company_id, reply_text, contact_id)
+        done = _after_booking(company_id, reply_text, contact_id, now)
         if done: return done
     _GRAPH = _GRAPH or build_graph()
     # one conversation per company until it is finished: a hand-off must not reset the round count or the times already offered

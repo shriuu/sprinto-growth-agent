@@ -20,7 +20,7 @@ assert M.send_outreach(e["email_id"])[0]
 assert "to" not in inspect.signature(M.send).parameters and OUT[-1]["To"] == "info@dayoneconsulting.in" and f"[SG-{cid}]" in OUT[-1]["Subject"]
 
 r = M.handle_reply(cid, "Interested, can we set up a call?", msg_id="<r1>", now=NOW)
-assert r["meeting_status"] == "pending_confirmation" and len(OUT) == 2 and "Would any of these work" in OUT[-1].get_body(("plain",)).get_content()
+assert r["meeting_status"] == "pending_confirmation" and len(OUT) == 2 and "Would any of these times work" in OUT[-1].get_body(("plain",)).get_content()
 assert M.handle_reply(cid, "again", msg_id="<r1>", now=NOW) is None and len(OUT) == 2, "same message is never answered twice"
 pick = datetime.fromisoformat(r["times_proposed"][0]).strftime("%A %d %B %Y at %H:%M")
 r = M.handle_reply(cid, f"Let's do {pick} IST.", msg_id="<r2>", now=NOW)

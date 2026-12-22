@@ -8,11 +8,11 @@ from streamlit.testing.v1 import AppTest
 from database import db
 from services import mailbox
 OUT = []; mailbox._smtp_send = lambda m: OUT.append(m)
-PAGES = ["Live", "Dashboard", "Companies", "Inbox", "Quality"]
+PAGES = ["Live", "Intent", "Calendar", "Disagreement", "Cost", "Dashboard", "Companies", "Inbox", "Quality"]
 
 
 def go(at, page):
-    at.sidebar.radio[0].set_value(page).run(); assert not at.exception, (page, at.exception); return at
+    at.sidebar.toggle(key="more").set_value(True).run(); at.sidebar.radio[0].set_value(page).run(); assert not at.exception, (page, at.exception); return at
 
 
 at = AppTest.from_file(os.path.join(ROOT, "app.py"), default_timeout=60).run()
@@ -24,7 +24,6 @@ text = " ".join(m.value for m in at.markdown)
 for title in ("ICP-fit companies", "Review and send", "Counters", "Conversations", "reading of the last reply", "Action log", "Meetings", "Disagreement score"):
     assert title in text, title
 print("ok live page shows all eight panels")
-assert any(s.label == "Show scores from" for s in at.slider)
 conv = next(r for r in at.radio if r.key == "live_conv")
 assert len(conv.options) >= 3, conv.options
 from database import db as _db
@@ -45,6 +44,8 @@ go(at, "Inbox"); [b for b in at.button if b.label == "Interested"][0].click().ru
 assert not at.exception and len(OUT) == 2, at.exception
 assert any(m.label == "Meeting" for m in at.metric)
 print("ok test reply answered automatically")
+go(at, "Intent"); assert any(s.label == "Show scores from" for s in at.slider)
+go(at, "Calendar"); go(at, "Disagreement"); go(at, "Cost")
 go(at, "Quality"); assert any(m.label == "Disagreement" for m in at.metric)
 go(at, "Dashboard"); assert any(m.label == "Contacted" and int(m.value) == 1 for m in at.metric)
 print("ok quality and dashboard counts")

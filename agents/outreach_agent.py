@@ -9,7 +9,7 @@ from utils.prompts import REL_FULL, REL_SOFT, CTA_DEFAULT, CTA_SHORT, FOLLOW_QUE
 ANGLES = [  # (parameter, min_conf, subject, opener builder, reason)
     ("compliance_in_progress", 0.6, "{co}: audit readiness", "On your {page} page you mention preparing for {what}", "Public statement of audit preparation"),
     ("hiring_compliance_security", 0.6, "{co}: security & compliance workload", "I noticed your careers page lists a security/compliance-related role", "Hiring signal for security/compliance capacity"),
-    ("customer_security_questionnaire", 0.55, "{co}: security reviews", "Your {page} page mentions {what}", "Customer-driven security review pressure"),
+    ("customer_security_questionnaire", 0.55, "{co}: security reviews", "From your {page} page, {what} looks like part of how your customers buy from {co}", "Customer-driven security review pressure"),
     ("enterprise_customers", 0.5, "{co}: enterprise security expectations", "I looked at your {page} page and the customers you highlight", "Enterprise customer exposure"),
     ("compliance_mention", 0.5, "{co}: compliance", "Your {page} page covers {what}", "Existing compliance/security messaging"),
     ("funding_stage", 0.5, "{co}: scaling compliance", "I saw {co} mention {what} on your {page} page", "Growth stage"),
@@ -75,6 +75,7 @@ def _template(co, contact, prefs):
         param, subj, opener, reason, row = pick
         what = (CERT_RX.search(row["evidence_text"]) or QUESTION_RX.search(row["evidence_text"]) or [None])[0] or "compliance"
         page = f"{row['source_type']}" if row["source_type"] != "home" else "homepage"
+        if param == "customer_security_questionnaire": what = what.lower()
         op = opener.format(co=name, page=page, what=what).replace("homepage page", "homepage") + "."
         subject, ev_used = subj.format(co=name), f"[{param} | {row['source_type']} | {row['source_url']}] {row['evidence_text'][:200]}"
     else:
@@ -86,6 +87,7 @@ def _template(co, contact, prefs):
     if not ({"excessive_length", "unsupported_personalization"} & keys):
         parts.append(FOLLOW_QUESTION)
     parts.append(CTA_SHORT if "long_meeting_request" in keys else CTA_DEFAULT)
+    parts.append(f"Best regards,\n{SENDER}")
     return {"subject": subject, "body": "\n\n".join(parts), "personalization_evidence": ev_used, "angle_reason": reason}
 
 
@@ -102,7 +104,7 @@ def style_problems(body):
     out = [f"uses the stiff phrase '{p}'" for p in STIFF if p in body.lower()]
     if words > 105: out.append(f"{words} words; keep it under 90")
     if body.count("?") > 2: out.append("asks more than two questions")
-    if SENDER not in body: out.append(f"must end with the sign-off 'Best,' then '{SENDER}'")
+    if SENDER not in body: out.append(f"must end with the sign-off 'Best regards,' then '{SENDER}'")
     return out
 
 
@@ -121,7 +123,7 @@ Shape of the body (50 to 85 words, short paragraphs, plain spoken English, like 
 3. Why that tends to matter for THEM specifically: the moment a bigger customer's security team asks for SOC 2 or ISO 27001 before signing. Tie it to their own product and buyers. Hedge ("usually", "if it isn't already in hand"); never claim they lack a certificate.
 4. One sentence on what Sprinto does about it, in terms of their time saved, with no numbers or promises.
 5. One easy question as the close, worded for this company (offer something small: a 30-minute look, a short checklist of what their buyers will ask, or simply whether it is already handled).
-6. "Best,\n{SENDER}"
+6. "Best regards,\n{SENDER}"
 Leave out investor names and anything that looks cut off. Never use: "I noticed", "I saw your", "as you scale", "streamline", "leverage", "I hope this", "reach out", flattery, invented facts or numbers.
 Subject: 3 to 6 words, specific to them, sentence case, no clickbait.
 Preferences learned from the Growth Lead's past edits:

@@ -1,6 +1,7 @@
 """Tavily web search: live results with their source links."""
 import requests
 from utils import config
+from services import usage
 
 last_error = None
 
@@ -18,6 +19,7 @@ def search(query, max_results=10, **extra):
         if r.status_code != 200:
             last_error = f"Tavily HTTP {r.status_code}"; return []
         last_error = None
+        usage.record("Tavily", "search")
         return [x for x in r.json().get("results", []) if x.get("url")]
     except Exception as e:
         last_error = f"Tavily error: {type(e).__name__}"; return []

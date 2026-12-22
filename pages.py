@@ -1,0 +1,140 @@
+"""The four focused tabs: who wants what, the call calendar, how much people change the drafts, and what it costs."""
+import difflib, html, re
+from datetime import datetime
+import pandas as pd
+import streamlit as st
+
+import live_page as L
+from agents import reply_graph
+from database import db
+from services import mailbox, usage
+from services.nextstep import next_step
+
+E = lambda s: html.escape(str(s or ""))
+INTENTS = ["Interested", "Needs more info", "Hesitant", "Not interested", "Out of office", "Blocked", "No reply yet", "Not emailed"]
+
+
+def intent_rows():
+    rows = []
+    for c in db.list_where("companies", order_by="qualification_score desc"):
+        mail = db.list_where("mail_log", company_id=c["company_id"], order_by="mail_id")
+        last = next((m for m in reversed(mail) if m["direction"] == "IN"), None)
+        intent = last["label"] if last else "No reply yet" if mail else "Not emailed"
+        rows.append({"id": c["company_id"], "Company": c["name"], "Score": int(c["qualification_score"] or 0), "Intent": intent or "Hesitant",
+                     "Their words": last["quote"] if last else "", "Next step": next_step(c["company_id"])})
+    return rows
+
+
+def intent():
+    st.markdown(L.CSS, unsafe_allow_html=True)
+    st.title("Intent")
+    rows = intent_rows()
+    fit = {c["company_id"] for c in L.fit_companies()}
+    everything = st.toggle("Include companies we are not writing to")
+    rows = [r for r in rows if everything or r["id"] in fit or r["Intent"] not in ("Not emailed",)]
+    present = [i for i in INTENTS if any(r["Intent"] == i for r in rows)]
+    pick = st.pills("Intent", ["All"] + present, default="All", format_func=lambda i: f"{i} ({len(rows) if i == 'All' else sum(r['Intent'] == i for r in rows)})", label_visibility="collapsed") or "All"
+    shown = [r for r in rows if pick in ("All", r["Intent"])]
+    if not shown: st.markdown("<p class='muted'>Nothing here yet.</p>", unsafe_allow_html=True); return
+    body = "".join(f"<tr><td><b>{E(r['Company'])}</b></td><td>{r['Score']}</td><td><span class='chip {L.CHIP.get(r['Intent'], 'n')}'>{E(r['Intent'])}</span></td>"
+                   f"<td><i>{E(r['Their words'])}</i></td><td>{E(r['Next step'])}</td></tr>" for r in shown)
+    st.markdown(f"<table class='t'><tr><th>Company</th><th>Score</th><th>Intent</th><th>Their words</th><th>Next step</th></tr>{body}</table>", unsafe_allow_html=True)
+    with st.expander("Every company researched, ranked by score"): L.ranking("intent")
+
+
+def calendar():
+    st.markdown(L.CSS, unsafe_allow_html=True)
+    st.title("Calendar")
+    with st.container(border=True, key="card_calendar"): L.call_calendar()
+    st.subheader("Booked calls")
+    meets = db.list_where("meetings", meeting_status="CONFIRMED", order_by="start_time")
+    if not meets: st.markdown("<p class='muted'>None booked yet. The prospect can also cancel or move a call just by replying.</p>", unsafe_allow_html=True)
+    for m in meets:
+        co = db.get("companies", m["company_id"])
+        a, b, c = st.columns([4, 1, 1])
+        a.markdown(f"**{E(co['name'])}** · {datetime.fromisoformat(m['start_time']):%A %d %B, %H:%M} IST")
+        if b.button("New time", key=f"mv{m['meeting_id']}", width="stretch"): _change(co, m, move=True)
+        if c.button("Cancel", key=f"cx{m['meeting_id']}", width="stretch"): _change(co, m, move=False)
+
+
+def _change(co, meeting, move):
+    """A person here cancels or moves a call; the prospect is told."""
+    cid, when = co["company_id"], f"{datetime.fromisoformat(meeting['start_time']):%A %d %B, %H:%M} IST"
+    reply_graph.cancel_meetings(cid)
+    if move:
+        slots, nice = reply_graph.offer_new_times(cid, meeting["contact_id"])
+        body = f"I'm sorry, I need to move our call on {when}.\n\nWould one of these work instead?\n\n{nice}"
+        _resume(cid, slots)
+    else:
+        body = f"I'm sorry, I need to cancel our call on {when}.\n\nReply whenever it suits you and we'll find a new time."
+    first = db.query("select subject, msg_id from mail_log where company_id=? and direction='OUT' order by mail_id limit 1", (cid,))
+    subject = mailbox.TAG_RX.sub("", first[0]["subject"]).strip() if first else "Our call"
+    ok, msg = mailbox.send(cid, f"Re: {subject}", body, reply_to_id=first[0]["msg_id"] if first else None)
+    st.session_state["flash"] = msg
+    st.rerun()
+
+
+def _resume(company_id, slots):
+    """So that their 'the second one' is understood as a pick from these new times."""
+    import json
+    runs = db.list_where("agent_runs", company_id=company_id, order_by="run_id")
+    state = json.loads(runs[-1]["state"]) if runs and runs[-1]["state"] else {"company_id": company_id, "contact_id": None}
+    state.update(meeting_status="pending_confirmation", times_proposed=slots, reply_round=0, outbox=[], halted=None, guard=None)
+    db.insert("agent_runs", company_id=company_id, state=json.dumps(state, default=str), trace="[]", outcome="WAITING: times proposed by a person")
+
+
+def _diff(a, b):
+    """Word by word, keeping the paragraphs of the email."""
+    words = lambda t: re.findall(r"\n|[^\s]+", t or "")
+    x, y, out = words(a), words(b), []
+    show = lambda part: " ".join("<br>" if w == "\n" else E(w) for w in part)
+    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, x, y, autojunk=False).get_opcodes():
+        if tag == "equal": out.append(show(x[i1:i2])); continue
+        if i2 > i1: out.append(f"<del style='color:#8c231c'>{show(x[i1:i2])}</del>")
+        if j2 > j1: out.append(f"<ins style='color:#1f5b25;text-decoration:none;background:#dcebd6'>{show(y[j1:j2])}</ins>")
+    return " ".join(out)
+
+
+def disagreement():
+    st.title("Disagreement")
+    st.markdown("How much a person changed the agent's draft before sending. **0** = sent as written. **1** = rejected.")
+    rows = db.list_where("corrections", order_by="correction_id desc")
+    if not rows: st.info("No drafts reviewed yet. On the Live tab, edit a draft before you send it, or reject it, and it shows up here."); return
+    vals = [(r["disagreement"] or 0) / 100 for r in rows]
+    a, b, c, d = st.columns(4)
+    a.metric("Average", f"{sum(vals) / len(vals):.2f}", border=True)
+    b.metric("Sent as written", sum(r["decision"] == "APPROVED_UNTOUCHED" for r in rows), border=True)
+    c.metric("Edited", sum(r["decision"] == "EDITED" for r in rows), border=True)
+    d.metric("Rejected", sum(r["decision"] == "REJECTED" for r in rows), border=True)
+    for r, v in zip(rows, vals):
+        co = db.get("companies", r["company_id"])
+        what = {"APPROVED_UNTOUCHED": "sent as written", "EDITED": "edited", "REJECTED": "rejected"}.get(r["decision"], r["decision"])
+        with st.expander(f"{co['name'] if co else 'Company'} · {v:.2f} · {what}", expanded=r["decision"] == "EDITED"):
+            if r["decision"] == "EDITED": st.markdown(_diff(r["generated_body"], r["final_body"]), unsafe_allow_html=True)
+            else: st.text(r["generated_body"])
+
+
+def cost():
+    st.title("Cost")
+    totals = usage.totals()
+    with st.expander("Prices used (US dollars per million tokens; check them against the provider's page)"):
+        prices = {}
+        for model, (i, o) in usage.PRICES.items():
+            a, b = st.columns(2)
+            prices[model] = (a.number_input(f"{model} input", value=i, step=0.05, format="%.2f"), b.number_input(f"{model} output", value=o, step=0.05, format="%.2f"))
+    rows, total = [], 0.0
+    for t in totals:
+        price = prices.get(t["model"])
+        usd = (t["in_tokens"] * price[0] + t["out_tokens"] * price[1]) / 1e6 if price else 0.0
+        total += usd
+        note = "" if price else "free plan" if t["provider"] in ("Hunter", "Tavily", "Gemini") else "no price entered"
+        rows.append({"Service": t["provider"], "Used for": t["model"], "Calls": t["calls"], "Tokens in": t["in_tokens"], "Tokens out": t["out_tokens"], "Cost (USD)": f"{usd:.4f}", "Note": note})
+    companies = len(db.list_where("companies"))
+    meetings = len(db.list_where("meetings", meeting_status="CONFIRMED"))
+    a, b, c = st.columns(3)
+    a.metric("Total", f"${total:.4f}", border=True)
+    b.metric("Per company researched", f"${total / companies:.4f}" if companies else "–", border=True)
+    c.metric("Per call booked", f"${total / meetings:.4f}" if meetings else "–", border=True)
+    if rows: st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+    else: st.markdown("<p class='muted'>Nothing used since the app last started.</p>", unsafe_allow_html=True)
+    st.caption("Counted since the app last started. Gmail and Google Calendar have no charge at this volume.")
