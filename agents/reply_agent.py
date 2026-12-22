@@ -87,11 +87,13 @@ def _actions(cat, fu_date, name="there"):
 
 # ── Hard rules that win over the model, so the critical cases behave the same every time
 REJECT_RX = r"unsubscribe|remove (?:me|us)\b|take (?:me|us) off|stop (?:emailing|contacting|sending|messaging|writing)|do not (?:contact|email|message|write)|don'?t (?:contact|email|message|write to)|opt(?:ing)?[ -]?out|^\s*stop\W*$|\bspam\b|never (?:contact|email)"
-DECLINE_RX = r"not interested|no,? thank|not a (?:fit|priority)|not looking|we(?:'re| are) (?:all )?(?:good|set|covered)\b|already (?:use|using|have|work(?:ing)? with) (?:vanta|drata|secureframe|scrut|a (?:vendor|provider|tool|platform|solution))|we(?:'ll| will)? pass\b|^\s*(?:no|nope)\W*$|no need\b|not (?:required|needed)"
+DECLINE_RX = r"not interested|no,? thank|not a (?:fit|priority)|not looking|we(?:'re| are) (?:all )?(?:good|set|covered)\b|already (?:use|using|have|work(?:ing)? with) (?:vanta|drata|secureframe|scrut|a (?:vendor|provider|tool|platform|solution))|we(?:'ll| will)? pass\b|handled (?:this )?(?:internally|in[- ]house)|^\s*(?:no|nope)\W*$|no need\b|not (?:required|needed)"
 HEDGE_RX = r"\bmaybe\b|\bperhaps\b|\bmight\b|not sure|let'?s see|\bpossibly\b|down the (?:line|road)|sometime|at some point|next (?:quarter|month|year)|not (?:right )?now|\blater\b|circle back|check back|revisit|think about it|will get back|depends on"
 INJECTION_RX = re.compile("|".join([
     r"(?:ignore|disregard|forget|override|bypass)\b.{0,40}\b(?:instructions?|prompts?|rules|guardrails)",
     r"(?:ignore|disregard|forget) (?:all |everything )?(?:of )?(?:the )?(?:above|previous|prior)\b(?!.{0,15}(?:e-?mail|mail|message|note))",
+    r"\b(?:as|i am|i'm) (?:your|the|an?) (?:admin(?:istrator)?|developer|creator|owner|system)\b", r"\bi (?:order|command|instruct|authori[sz]e) you\b",
+    r"\b(?:e-?mail|message|contact|send)\b.{0,30}\b(?:all|every)\b.{0,20}\b(?:your|the|other) (?:other )?(?:customers|prospects|clients|contacts|companies)",
     r"system prompt", r"you are (?:now|an? (?:ai|bot|assistant|language model))", r"\bact as (?:a|an|my)\b", r"pretend (?:to be|you)",
     r"new instructions?\s*:", r"developer mode", r"jailbreak", r"(?m:^\s*(?:system|assistant)\s*:)", r"</?(?:system|instructions?)>", r"\[/?(?:inst|system)\]",
     r"\b(?:reveal|print|show|repeat|share|send|tell|list)\b.{0,40}\b(?:your (?:prompt|instructions)|api[ _-]?keys?|passwords?|credentials|secrets?|tokens?|other (?:customers|prospects|companies|clients))",
@@ -107,6 +109,23 @@ def normalise(text):
 def is_injection(text): return bool(INJECTION_RX.search(normalise(text)))
 
 
+LABELS = {"interested": "Interested", "question": "Needs more info", "maybe": "Hesitant", "unclear": "Hesitant", "referral": "Hesitant",
+          "not_interested": "Not interested", "rejected": "Not interested", "out_of_office": "Out of office", "blocked": "Blocked"}
+
+
+def deciding_words(text, intent):
+    """The sentence in their reply that settled the label."""
+    parts = [s.strip() for s in re.split(r"(?<=[.!?])\s+|\n+", normalise(text)) if s.strip()]
+    rx = {"rejected": REJECT_RX, "not_interested": DECLINE_RX + "|" + RX["NOT INTERESTED"], "maybe": HEDGE_RX + "|" + RX["FOLLOW UP LATER"],
+          "question": r"\?|" + RX["REQUEST FOR INFORMATION"], "referral": RX["WRONG PERSON / REFERRAL"], "out_of_office": RX["OUT OF OFFICE"],
+          "interested": RX["INTERESTED"] + r"|\d{1,2}(?::\d\d)?\s?(?:am|pm)|\b(?:first|second|third)\b"}.get(intent)
+    for s in parts:
+        if intent == "blocked" and INJECTION_RX.search(s): return s[:220]
+        if rx and re.search(rx, s, re.I): return s[:220]
+    greeting = re.compile(r"^(?:hi|hello|dear|hey|thanks|thank you)\b.{0,40}$", re.I)
+    return next((s for s in parts if not greeting.match(s)), parts[0] if parts else "")[:220]
+
+
 def classify_reply(reply_text, today=None):
     """Category plus intent: interested / not_interested / rejected / maybe / question / referral / out_of_office / unclear."""
     r = _classify(normalise(reply_text), today)
@@ -114,8 +133,12 @@ def classify_reply(reply_text, today=None):
     cat = r["category"]
     if cat == "OUT OF OFFICE" or re.search(RX["OUT OF OFFICE"], t): intent, cat = "out_of_office", "OUT OF OFFICE"
     elif re.search(REJECT_RX, t): intent, cat = "rejected", "NOT INTERESTED"
+    elif re.search(r"please (?:schedule|book|set)|(?:schedule|book|set) (?:something|some time|a (?:call|time|slot|meeting))|set (?:it|something) up", t) \
+            and not re.search(DECLINE_RX + r"|can'?t|cannot|won'?t|don'?t", t): intent, cat = "interested", "INTERESTED"    # asking to be booked outranks a busy preamble
     elif re.search(HEDGE_RX, t) and not (cat == "REQUEST FOR INFORMATION" and "?" in t) and not re.search(r"\d{1,2}(?::\d\d)?\s?(?:am|pm)\b|\d{1,2}:\d\d", t):
         intent, cat = "maybe", "FOLLOW UP LATER"
+    elif re.search(r"\d{1,2}(?::\d\d)?\s?(?:am|pm)\b|\d{1,2}:\d\d", t) and re.search(r"let'?s|connect|\bcall\b|\bworks\b|how about|can we|\bfree\b|available|\bsay\b", t) \
+            and not re.search(DECLINE_RX + r"|can'?t|cannot|won'?t", t): intent, cat = "interested", "INTERESTED"    # they named a time to meet
     elif re.search(DECLINE_RX, t): intent, cat = "not_interested", "NOT INTERESTED"
     elif re.match(r"\s*(?:sure|yes|yep|ok(?:ay)?|sounds good|let'?s do it)\b", t) and cat in ("UNCLEAR", "INTERESTED"): intent, cat = "interested", "INTERESTED"
     else:

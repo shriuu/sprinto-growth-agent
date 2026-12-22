@@ -8,7 +8,7 @@ from streamlit.testing.v1 import AppTest
 from database import db
 from services import mailbox
 OUT = []; mailbox._smtp_send = lambda m: OUT.append(m)
-PAGES = ["Dashboard", "Companies", "Inbox", "Quality"]
+PAGES = ["Live", "Dashboard", "Companies", "Inbox", "Quality"]
 
 
 def go(at, page):
@@ -19,6 +19,11 @@ at = AppTest.from_file(os.path.join(ROOT, "app.py"), default_timeout=60).run()
 assert not at.exception, at.exception
 for p in PAGES: go(at, p)
 print("ok all screens with the starting companies")
+go(at, "Live")
+text = " ".join(m.value for m in at.markdown)
+for title in ("ICP-fit companies", "Review and send", "Counters", "Conversations", "reading of the last reply", "Action log", "Meetings", "Disagreement score"):
+    assert title in text, title
+print("ok live page shows all eight panels")
 assert any(m.label == "Researched" and int(m.value) >= 3 for m in go(at, "Dashboard").metric)
 go(at, "Companies")
 [b for b in at.button if b.label == "Approve and send"][0].click().run()

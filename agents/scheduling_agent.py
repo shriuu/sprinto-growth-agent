@@ -91,7 +91,7 @@ def parse_proposed_times(text, now=None):
             if 0 <= h < 24: found.append(datetime.combine(d, time(h, mi), IST))
     if found: return found, flags
     days = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
-    for m in re.finditer(r"\b(tomorrow|" + "|".join(days) + r")\b[^.\d]{0,15}?(\d{1,2})(?::(\d\d))?\s*(am|pm)?", text or "", re.I):
+    for m in re.finditer(r"\b(tomorrow|" + "|".join(days) + r")\b[^.\d]{0,30}?(\d{1,2})(?::(\d\d))?\s*(am|pm)?", text or "", re.I):
         h, mi, ap = int(m[2]), int(m[3] or 0), (m[4] or "").lower()
         if ap == "pm" and h < 12: h += 12
         if ap == "am" and h == 12: h = 0

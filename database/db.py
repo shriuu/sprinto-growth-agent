@@ -7,7 +7,7 @@ from database.models import SCHEMA, TABLES, PKS, MIGRATIONS
 
 def get_conn():
     Path(config.DB_PATH).parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(config.DB_PATH)
+    conn = sqlite3.connect(config.DB_PATH, timeout=30)      # the live run writes from several threads
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     return conn

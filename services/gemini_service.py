@@ -1,5 +1,6 @@
 """Gemini REST client (optional). Returns None when unavailable so callers use deterministic fallbacks."""
 import json, re
+import time
 import requests
 from utils import config
 
@@ -18,15 +19,18 @@ def generate(prompt, json_mode=False, temperature=0.4):
     body = {"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"temperature": temperature}}
     if json_mode:
         body["generationConfig"]["responseMimeType"] = "application/json"
-    try:
-        r = requests.post(url, json=body, headers={"x-goog-api-key": config.GEMINI_API_KEY}, timeout=40)
-        if r.status_code != 200:
-            last_error = f"Gemini HTTP {r.status_code}"
+    for attempt in range(3):      # "busy" (429/503) is common on the free model: wait and try again
+        try:
+            r = requests.post(url, json=body, headers={"x-goog-api-key": config.GEMINI_API_KEY}, timeout=40)
+            if r.status_code in (429, 500, 502, 503) and attempt < 2:
+                time.sleep(1.5 * (attempt + 1)); continue
+            if r.status_code != 200:
+                last_error = f"Gemini HTTP {r.status_code}"
+                return None
+            return r.json()["candidates"][0]["content"]["parts"][0]["text"]
+        except Exception as e:  # network, parsing, safety block
+            last_error = f"Gemini error: {type(e).__name__}"
             return None
-        return r.json()["candidates"][0]["content"]["parts"][0]["text"]
-    except Exception as e:  # network, parsing, safety block
-        last_error = f"Gemini error: {type(e).__name__}"
-        return None
 
 
 def generate_json(prompt):

@@ -1,0 +1,192 @@
+{
+ "cargofy.com": [
+  {
+   "name": "Oleksandra Barabash",
+   "position": "Head of Content",
+   "email": "oleksandra.barabash@cargofy.com",
+   "confidence": 0.79,
+   "verification": "accept_all"
+  },
+  {
+   "name": "Stanislav Salamakha",
+   "position": "Head of Sales",
+   "email": "stanislav.salamakha@cargofy.com",
+   "confidence": 0.74,
+   "verification": "accept_all"
+  },
+  {
+   "name": "Andrii Gorodynskyi",
+   "position": "Head of Sales",
+   "email": "andrii.gorodynskyi@cargofy.com",
+   "confidence": 0.73,
+   "verification": "accept_all"
+  },
+  {
+   "name": "Sanan Habibov",
+   "position": "Head of Growth",
+   "email": "sanan.habibov@cargofy.com",
+   "confidence": 0.7,
+   "verification": "valid"
+  },
+  {
+   "name": "Kateryna Sakhno",
+   "position": "Customer Success Manager",
+   "email": "kateryna.sakhno@cargofy.com",
+   "confidence": 0.71,
+   "verification": "unverified"
+  }
+ ],
+ "zenskar.com": [
+  {
+   "name": "Neelabja Adkuloo",
+   "position": "Senior Content Marketing Manager",
+   "email": "neelabja@zenskar.com",
+   "confidence": 0.99,
+   "verification": "valid"
+  },
+  {
+   "name": "Apurv Bansal",
+   "position": "CEO",
+   "email": "apurv@zenskar.com",
+   "confidence": 0.98,
+   "verification": "valid"
+  },
+  {
+   "name": "Rajat Shringi",
+   "position": "Co-Founder",
+   "email": "rajat@zenskar.com",
+   "confidence": 0.97,
+   "verification": "valid"
+  },
+  {
+   "name": "Saurabh Agrawal",
+   "position": "Co-founder & CTO",
+   "email": "saurabh@zenskar.com",
+   "confidence": 0.95,
+   "verification": "valid"
+  },
+  {
+   "name": "Priyam Sodhiya",
+   "position": "Head of Finance",
+   "email": "priyam@zenskar.com",
+   "confidence": 0.95,
+   "verification": "valid"
+  },
+  {
+   "name": "Govind Pandey",
+   "position": "Director of Sales",
+   "email": "govind@zenskar.com",
+   "confidence": 0.95,
+   "verification": "valid"
+  },
+  {
+   "name": "Sunny Patel",
+   "position": "Director of Partnerships",
+   "email": "sunny.patel@zenskar.com",
+   "confidence": 0.95,
+   "verification": "valid"
+  },
+  {
+   "name": "Kapil Sharma",
+   "position": "Director of Product Management",
+   "email": "kapil.sharma@zenskar.com",
+   "confidence": 0.95,
+   "verification": "unverified"
+  },
+  {
+   "name": "Nagraj Gajengi",
+   "position": "Head of Product",
+   "email": "nagraj@zenskar.com",
+   "confidence": 0.95,
+   "verification": "valid"
+  },
+  {
+   "name": "Dishaa Singhi",
+   "position": "Founder's Office Analyst",
+   "email": "dishaa@zenskar.com",
+   "confidence": 0.95,
+   "verification": "unverified"
+  }
+ ],
+ "geordie.ai": [
+  {
+   "name": "Courtney Broadwell",
+   "position": "VP of Channels",
+   "email": "courtney@geordie.ai",
+   "confidence": 0.95,
+   "verification": "valid"
+  },
+  {
+   "name": "Henry Comfort",
+   "position": "CEO",
+   "email": "henry@geordie.ai",
+   "confidence": 0.95,
+   "verification": "valid"
+  },
+  {
+   "name": "Victor Falletta",
+   "position": "Chief Growth Officer",
+   "email": "victor.falletta@geordie.ai",
+   "confidence": 0.95,
+   "verification": "valid"
+  },
+  {
+   "name": "Hanah-Marie Darley",
+   "position": "Chief AI Officer",
+   "email": "hanah@geordie.ai",
+   "confidence": 0.95,
+   "verification": "valid"
+  },
+  {
+   "name": "Toby Wood",
+   "position": "Director of Solutions Engineering",
+   "email": "toby@geordie.ai",
+   "confidence": 0.95,
+   "verification": "valid"
+  },
+  {
+   "name": "Benji Weber",
+   "position": "Chief Technology Officer",
+   "email": "benji@geordie.ai",
+   "confidence": 0.95,
+   "verification": "valid"
+  },
+  {
+   "name": "Valerie Dryden",
+   "position": "VP of Engineering",
+   "email": "valerie@geordie.ai",
+   "confidence": 0.95,
+   "verification": "valid"
+  },
+  {
+   "name": "Matt K\u00f6hler",
+   "position": "Head of Alliances",
+   "email": "matt.koehler@geordie.ai",
+   "confidence": 0.95,
+   "verification": "valid"
+  },
+  {
+   "name": "Joel Furniss",
+   "position": "VP of Legal and People",
+   "email": "joel@geordie.ai",
+   "confidence": 0.95,
+   "verification": "valid"
+  },
+  {
+   "name": "Si\u00e2n King",
+   "position": "Head of Product Design",
+   "email": "sian@geordie.ai",
+   "confidence": 0.95,
+   "verification": "valid"
+  }
+ ],
+ "openstatus.dev": [
+  {
+   "name": "Maximilian Kaske",
+   "position": "Co-Founder",
+   "email": "maximilian@openstatus.dev",
+   "confidence": 0.79,
+   "verification": "valid"
+  }
+ ]
+}

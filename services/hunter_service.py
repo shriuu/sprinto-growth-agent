@@ -1,4 +1,6 @@
 """Hunter.io domain search (optional). Never invents contacts."""
+import json
+from pathlib import Path
 import requests
 from utils import config
 
@@ -9,7 +11,7 @@ def available():
     return config.hunter_enabled()
 
 
-def domain_search(domain, limit=10):  # free plan caps results at 10 per search
+def _search(domain, limit=10):  # free plan caps results at 10 per search
     """Return list of dicts(name, position, email, confidence, verification) or None on failure/no key."""
     global last_error
     last_error = None
@@ -47,3 +49,19 @@ def account():
         return {"ok": True, "used": sr.get("used"), "available": sr.get("available")}
     except Exception as e:
         return {"ok": False, "error": type(e).__name__}
+
+
+CACHE = Path(__file__).resolve().parent.parent / "data" / "hunter_cache.json"
+
+
+def domain_search(domain, limit=10):
+    """Saved answer first: the free plan has few searches and the same domains are run again and again."""
+    try: saved = json.loads(CACHE.read_text())
+    except Exception: saved = {}
+    if domain in saved and available(): return saved[domain]
+    out = _search(domain, limit)
+    if out is not None and available():
+        saved[domain] = out
+        try: CACHE.write_text(json.dumps(saved, indent=1))
+        except OSError: pass
+    return out

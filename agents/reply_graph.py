@@ -309,9 +309,10 @@ def run_reply_agent(company_id, reply_text, contact_id=None, now=None):
         done = _after_booking(company_id, reply_text, contact_id)
         if done: return done
     _GRAPH = _GRAPH or build_graph()
-    open_run = [r for r in db.list_where("agent_runs", company_id=company_id) if (r["outcome"] or "").startswith("WAITING") and r["state"]]
-    if open_run:
-        run = open_run[-1]; prior = json.loads(run["state"])
+    # one conversation per company until it is finished: a hand-off must not reset the round count or the times already offered
+    past = db.list_where("agent_runs", company_id=company_id, order_by="run_id")
+    if past and past[-1]["state"] and not (past[-1]["outcome"] or "").startswith("DONE"):
+        run = past[-1]; prior = json.loads(run["state"])
         st = {**prior, "reply_text": reply_text, "reply_id": None, "requested": None, "halted": None, "guard": None, "trace": list(prior.get("trace", [])) + [{"node": "resume", "round": prior.get("reply_round", 0) + 1}]}
     else:
         run = None

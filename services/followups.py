@@ -71,7 +71,7 @@ def run_due(now=None):
     """Called by the background poller."""
     now = now or datetime.now(timezone.utc)
     done = 0
-    for r in db.query("select distinct company_id from mail_log where direction='OUT' and status='SENT'"):
+    for r in db.query("select distinct company_id from mail_log where direction='OUT' and status='SENT' and company_id>0"):
         with mailbox._LOCK:
             p = plan(r["company_id"])
             if p and p["due"] <= now: send_next(r["company_id"]); done += 1

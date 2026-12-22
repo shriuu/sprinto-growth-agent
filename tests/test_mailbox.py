@@ -45,6 +45,10 @@ M._fetch_tagged = lambda: [inbound("info@dayoneconsulting.in", f"Re: hi [SG-{cid
                            inbound("info@dayoneconsulting.in", "Re: hi [SG-999]", "Interested", "<in4>")]
 n = len(OUT); assert M.poll_once() == 1 and len(OUT) == n + 1 and "won't follow up" in OUT[-1].get_content()
 assert M.poll_once() == 0
+auto = inbound("bot@dayoneconsulting.in", "Quick question", "On Tuesday works for us, can we talk?", "<in5>"); auto["Auto-Submitted"] = "auto-replied"
+M._fetch_tagged = lambda: [auto]
+assert M.strip_quoted("On Tuesday works for us") and M.strip_quoted("Yes\n\nOn Tue, 22 Dec 2026 at 10:00, A <a@b.com>\nwrote:\n> hi") == "Yes"
+assert M.poll_once() == 1, "an automated, untagged reply from the judge is still answered"
 db.insert("mail_log", msg_id="<pad>", direction="OUT", status="SENT")
 for i in range(M.MAX_SENDS_PER_HOUR): db.insert("mail_log", msg_id=f"<p{i}>", direction="OUT", status="SENT")
 assert not M.send(cid, "x", "y")[0]

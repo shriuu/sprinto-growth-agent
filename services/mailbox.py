@@ -4,7 +4,7 @@ import email, html, imaplib, re, smtplib, threading, time, uuid
 from datetime import datetime, timedelta, timezone
 from email.header import decode_header, make_header
 from email.message import EmailMessage
-from email.utils import make_msgid, parseaddr
+from email.utils import make_msgid, parseaddr, parsedate_to_datetime
 from urllib.parse import urlencode
 
 from database import db
@@ -17,6 +17,13 @@ TAG_RX = re.compile(r"\[SG-(\d+)\]")
 MAX_SENDS_PER_HOUR = 100                    # the app is public and login-free
 _LOCK = threading.Lock()
 last_error = None
+
+
+def log(company_id, text):
+    db.insert("activity", company_id=company_id, text=text)
+
+
+def _name(company_id): return (db.get("companies", company_id) or {}).get("name", "the company")
 
 
 def configured(): return bool(config.GMAIL_ADDRESS and config.GMAIL_APP_PASSWORD)
@@ -56,6 +63,8 @@ def send(company_id, subject, body, email_id=None, reply_to_id=None, ics=None, k
         except Exception as e:
             out = (False, f"Send failed after {attempt} attempts, skipped: {type(e).__name__}")
     last_error = None if out[0] else out[1]
+    what = {"outreach": "Sent first email to", "followup": "Sent a follow-up to", "nudge": "Nudged"}.get(kind, "Replied to")
+    log(company_id, f"{what} {_name(company_id)}" if out[0] else f"Could not send to {_name(company_id)}; skipped after retries")
     db.insert("mail_log", msg_id=mid, company_id=company_id, email_id=email_id, direction="OUT", subject=subject, body=body, status=status, kind=kind)
     return out
 
@@ -111,7 +120,7 @@ def _compose(company_id, text, out):
 MAX_REPLIES_PER_HOUR = 15      # per company: stops two auto-responders talking to each other
 
 
-def handle_reply(company_id, text, in_reply_to=None, msg_id=None, now=None):
+def handle_reply(company_id, text, in_reply_to=None, msg_id=None, now=None, received=None):
     """Prospect replied -> run the agent -> send its answer, with no human in between."""
     from agents import reply_graph
     with _LOCK:
@@ -120,8 +129,22 @@ def handle_reply(company_id, text, in_reply_to=None, msg_id=None, now=None):
         from services import scraper
         dom = scraper.domain_of(db.get("companies", company_id)["website"])
         blocked = bool(db.list_where("do_not_contact", domain=dom))          # suppressed before this message arrived
-        db.insert("mail_log", msg_id=msg_id, company_id=company_id, direction="IN", subject="", body=text, status="RECEIVED")
+        row = dict(msg_id=msg_id, company_id=company_id, direction="IN", subject="", body=text, status="RECEIVED")
+        if received: row["created_at"] = received
+        mail_id = db.insert("mail_log", **row)
         out = reply_graph.run_reply_agent(company_id, text, now=now)
+        from agents import reply_agent
+        if out.get("guard"):
+            intent, reason = "blocked", "Contains instructions aimed at the agent. Nothing was run or sent; a person must read it."
+        else:
+            r = reply_agent.classify_reply(text) if not out.get("intent") else {"intent": out["intent"]}
+            intent = r["intent"]
+            reason = {"interested": "Wants to talk or named a time.", "question": "Asks for information before committing.", "maybe": "Neither yes nor no, so it is not forced into one.",
+                      "unclear": "Intent is not clear, so a person decides.", "referral": "Points to someone else.", "not_interested": "Declines. Closed and never contacted again.",
+                      "rejected": "Asks to be removed. Suppressed permanently.", "out_of_office": "Automatic absence notice, not a rejection."}.get(intent, "")
+        label = reply_agent.LABELS.get(intent, "Hesitant")
+        db.update("mail_log", mail_id, label=label, reason=reason, quote=reply_agent.deciding_words(text, intent))
+        log(company_id, f"Read {_name(company_id)} reply: {label}")
         sent_before = len([m for m in db.list_where("mail_log", company_id=company_id, direction="OUT")])
         prior = db.query("select subject, msg_id from mail_log where company_id=? and direction='OUT' order by mail_id desc limit 1", (company_id,))
         base = TAG_RX.sub("", prior[0]["subject"]).strip() if prior else "Intro call"
@@ -129,6 +152,8 @@ def handle_reply(company_id, text, in_reply_to=None, msg_id=None, now=None):
         thread = in_reply_to or (prior[0]["msg_id"] if prior else None)
         recent = db.query("select count(*) n from mail_log where company_id=? and direction='OUT' and kind='reply' and created_at > datetime('now','-1 hour')", (company_id,))[0]["n"]
         if out.get("guard") or blocked or recent >= MAX_REPLIES_PER_HOUR:     # injection, suppressed, or a loop: stay silent
+            why = "it tried to instruct the agent" if out.get("guard") else ("they asked not to be contacted" if blocked else "reply limit reached")
+            log(company_id, f"Deliberately did not reply to {_name(company_id)}: {why}")
             return {**out, "sent": []}
         new = [d for d in out.get("outbox", []) if not d.get("delivered")]
         replies = []
@@ -145,6 +170,14 @@ def handle_reply(company_id, text, in_reply_to=None, msg_id=None, now=None):
             body = _compose(company_id, text, out)
             if body: replies.append((body, None))
         results = [send(company_id, subject, b, reply_to_id=thread, ics=i) for b, i in replies]
+        if not replies:
+            why = "out of office" if intent == "out_of_office" else "nothing to add"
+            log(company_id, f"Deliberately did not reply to {_name(company_id)}: {why}")
+        for (body_, ics_), (ok_, _) in zip(replies, results):
+            if ics_ and ok_:
+                mtg = db.list_where("meetings", company_id=company_id, meeting_status="CONFIRMED")[-1]
+                db.update("meetings", mtg["meeting_id"], invite_sent=1)
+                log(company_id, f"Booked a meeting with {_name(company_id)} and sent the invite")
         if new:   # remember which drafts went out, so a later round does not resend them
             import json
             run = db.get("agent_runs", out["run_id"]); st = json.loads(run["state"])
@@ -165,27 +198,50 @@ def _text_of(m):
 
 
 def strip_quoted(text):
-    keep = []
-    for line in text.replace("\r", "").split("\n"):
-        if re.match(r"\s*(>|On .{5,200}wrote:|On .{5,100}$|-{2,} ?Original Message|From: )", line): break
+    keep, lines = [], text.replace("\r", "").split("\n")
+    for i, line in enumerate(lines):
+        wrapped = re.match(r"\s*On .{5,200}", line) and any(x.rstrip().endswith("wrote:") for x in lines[i:i + 3])
+        if wrapped or re.match(r"\s*(>|-{2,} ?Original Message|From: )", line): break     # "On Tuesday works" is not a quote
         keep.append(line)
     return "\n".join(keep).strip()
 
 
+JUDGE_DOMAINS = {RECIPIENT.split("@")[1], "day1consulting.in"}
+
+
 def _fetch_tagged():
-    """Messages in our threads, from All Mail (so a reply typed from your own Sent folder is found too, for testing)."""
+    """Candidate replies: our tagged threads, plus anything from the judge's address, including what landed in Spam."""
     box = imaplib.IMAP4_SSL("imap.gmail.com", 993, timeout=30)
     try:
         box.login(config.GMAIL_ADDRESS, config.GMAIL_APP_PASSWORD)
         folders = [f.decode() for f in box.list()[1]]
-        allmail = next((f.split(' "/" ')[-1] for f in folders if "\\All" in f), "INBOX")
-        box.select(allmail, readonly=True)
+        pick = lambda flag, default: next((f.split(' "/" ')[-1] for f in folders if flag in f), default)
         since = (datetime.now(timezone.utc) - timedelta(days=2)).strftime("%d-%b-%Y")
-        ids = box.search(None, f'(SINCE {since} SUBJECT "[SG-")')[1][0].split()
-        return [email.message_from_bytes(box.fetch(i, "(BODY.PEEK[])")[1][0][1]) for i in ids[-30:]]
+        out = []
+        for folder in (pick("\\All", "INBOX"), pick("\\Junk", None)):
+            if not folder or box.select(folder, readonly=True)[0] != "OK": continue
+            ids = []
+            for query in ('SUBJECT "[SG-"', *(f'FROM "{d}"' for d in sorted(JUDGE_DOMAINS))):
+                ids += [i for i in box.search(None, f"(SINCE {since} {query})")[1][0].split() if i not in ids]
+            out += [email.message_from_bytes(box.fetch(i, "(BODY.PEEK[])")[1][0][1]) for i in sorted(ids, key=int)[-60:]]
+        return out
     finally:
         try: box.logout()
         except Exception: pass
+
+
+def _thread_of(m, from_judge):
+    """Which company is this about? Subject tag, else the message it answers, else (judge only) the last one we wrote to."""
+    tag = TAG_RX.search(str(make_header(decode_header(m.get("Subject", "")))))
+    if tag: return int(tag[1])
+    refs = f"{m.get('In-Reply-To', '')} {m.get('References', '')}".split()
+    for ref in refs:
+        hit = db.list_where("mail_log", msg_id=ref, direction="OUT")
+        if hit: return hit[0]["company_id"]
+    if from_judge:
+        last = db.query("select company_id from mail_log where direction='OUT' and status='SENT' order by mail_id desc limit 1")
+        if last: return last[0]["company_id"]
+    return None
 
 
 def poll_once():
@@ -198,20 +254,25 @@ def poll_once():
     n = 0
     for m in messages:
         if m.get(MARK): continue
-        auto = (m.get("Auto-Submitted", "no").lower() != "no") or bool(m.get("X-Autoreply"))
         sender = parseaddr(m.get("From", ""))[1].lower()
-        if not (sender.endswith("@" + RECIPIENT.split("@")[1]) or sender == config.GMAIL_ADDRESS.lower()): continue
-        tag = TAG_RX.search(str(make_header(decode_header(m.get("Subject", "")))))
+        from_judge = sender.split("@")[-1] in JUDGE_DOMAINS
+        answers_us = any(db.list_where("mail_log", msg_id=r, direction="OUT") for r in f"{m.get('In-Reply-To', '')} {m.get('References', '')}".split())
+        if not (from_judge or answers_us or sender == config.GMAIL_ADDRESS.lower()): continue
         mid = (m.get("Message-ID") or "").strip()
-        if not tag or not mid or db.list_where("mail_log", msg_id=mid): continue
-        cid = int(tag[1])
+        if not mid or db.list_where("mail_log", msg_id=mid): continue
+        cid = _thread_of(m, from_judge)
         # only threads this database started (a redeploy must not answer old mail)
-        if not db.list_where("mail_log", company_id=cid, direction="OUT"): continue
-        if handle_reply(cid, ("Automatic reply: " if auto else "") + strip_quoted(_text_of(m)), in_reply_to=mid, msg_id=mid) is not None: n += 1
+        sent_to = db.list_where("mail_log", company_id=cid, direction="OUT", order_by="mail_id") if cid else []
+        if not sent_to: continue
+        try: at = parsedate_to_datetime(m.get("Date")).astimezone(timezone.utc).replace(tzinfo=None)
+        except Exception: at = None
+        if at and at < datetime.fromisoformat(sent_to[0]["created_at"]) - timedelta(minutes=5): continue    # written before we wrote to them
+        received = at.strftime("%Y-%m-%d %H:%M:%S") if at else None
+        if handle_reply(cid, strip_quoted(_text_of(m)), in_reply_to=mid, msg_id=mid, received=received) is not None: n += 1
     return n
 
 
-def start_poller(every=10):
+def start_poller(every=4):
     """Background thread: the agent answers even when nobody is clicking."""
     def loop():
         while True:

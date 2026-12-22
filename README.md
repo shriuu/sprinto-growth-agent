@@ -67,3 +67,7 @@ No reply: follow-ups on day 3, 7 and 14 after the first email, closed as "no rep
 Silence after times were offered: nudges on day 2 and day 5. Follow-ups run only while the app is awake.
 
 All cases: `python -m tests.test_cases`
+
+## Eval harness
+
+`python -m eval.harness` runs the whole flow against the real model with email faked and writes `eval/report.md`.

@@ -13,6 +13,7 @@ except Exception:
     pass
 
 from utils import config
+import live_page
 from database import db, seed
 from services import mailbox, pipeline, gemini_service, followups
 from agents import discovery_agent, feedback_agent, outreach_agent, qualification_agent as qa
@@ -65,6 +66,12 @@ def needs_person(cid):
     return out.split(": ", 1)[-1] if out.startswith(("ESCALATED", "ABORTED")) else ""
 
 
+def found_email(ct):
+    """The address Hunter found, shown for reference. Nothing is ever sent to it."""
+    if not ct or ct["is_simulated"] or not ct["email"] or ct["email"] == mailbox.RECIPIENT: return ""
+    return ct["email"]
+
+
 def next_follow_up(cid):
     p = followups.plan(cid)
     if not p: return ""
@@ -94,13 +101,13 @@ def pipeline_rows():
         elif emails: stage = "Rejected draft" if emails[0]["approval_status"] == "REJECTED" else "Awaiting approval"
         else: stage = "Researched"
         rows.append({"id": cid, "Company": co["name"], "Website": co["website"], "Fit": FIT.get(co["qualification_status"], "Not scored"),
-                     "Score": int(co["qualification_score"] or 0), "Stage": stage, "Next follow-up": next_follow_up(cid), "Contact": person(ct)})
+                     "Score": int(co["qualification_score"] or 0), "Stage": stage, "Next follow-up": next_follow_up(cid), "Contact": person(ct), "Email (Hunter)": found_email(ct)})
     return rows
 
 
 # ───────────────────────── navigation
 st.sidebar.markdown("### Sprinto Growth")
-page = st.sidebar.radio("Menu", ["Dashboard", "Companies", "Inbox", "Quality"], key="nav", label_visibility="collapsed")
+page = st.sidebar.radio("Menu", ["Live", "Dashboard", "Companies", "Inbox", "Quality"], key="nav", label_visibility="collapsed")
 st.sidebar.markdown(f"<p class='muted' style='margin-top:2rem'>Outbound goes to<br>{mailbox.RECIPIENT}<br><br>"
                     f"Email {'connected' if mailbox.configured() else 'not connected'}</p>", unsafe_allow_html=True)
 if "flash" in st.session_state: st.toast(st.session_state.pop("flash"))
@@ -140,7 +147,7 @@ def dashboard():
         for m in meetings:
             st.markdown(f"**{db.get('companies', m['company_id'])['name']}**  \n{datetime.fromisoformat(m['start_time']).strftime('%a %d %b, %H:%M IST')}")
         st.subheader("Recent activity")
-        feed = db.list_where("mail_log", order_by="mail_id desc")[:6]
+        feed = db.query("select * from mail_log where company_id>0 order by mail_id desc limit 6")
         if not feed: st.markdown("<p class='muted'>No emails yet.</p>", unsafe_allow_html=True)
         for m in feed:
             verb = "Reply from" if m["direction"] == "IN" else ("Email sent to" if m["status"] == "SENT" else "Send failed for")
@@ -174,12 +181,6 @@ def companies():
             found = discovery_agent.parse_company_list(up.getvalue())
             if found["error"]: st.error(found["error"])
             else: st.session_state["queue"] = [r["website"] for r in found["rows"] if r.get("website")][:10]
-        if st.button("Find recently funded companies"):
-            with st.spinner("Searching funding news"): st.session_state["found"] = discovery_agent.discover_from_news(n=10)["suggestions"]
-        if st.session_state.get("found"):
-            f = pd.DataFrame(st.session_state["found"]); f.insert(0, "Research", False)
-            ed = st.data_editor(f[["Research", "name", "website", "stage", "funded"]], hide_index=True, width="stretch", disabled=["name", "stage", "funded"])
-            if st.button("Research selected"): st.session_state["queue"] = [w for w in ed[ed["Research"]]["website"] if w]
     if st.session_state.get("queue"): add_and_open(st.session_state.pop("queue"))
 
     rows = pipeline_rows()
@@ -196,6 +197,8 @@ def companies():
     if co["description"]: st.write(co["description"])
     if co["qualification_status"] == "NOT A FIT": st.warning(co["qualification_reason"])
     elif co["research_status"] == "FAILED": st.warning("The website could not be read. Treat any draft as generic.")
+    people = [{"Name": c["name"], "Role": c["designation"], "Email (Hunter)": found_email(c)} for c in db.list_where("contacts", company_id=cid, order_by="role_rank") if found_email(c)]
+    if people: st.dataframe(pd.DataFrame(people), hide_index=True, width="stretch")
     email_tab, fit_tab = st.tabs(["Email", "Why this score"])
     with email_tab: email_view(cid)
     with fit_tab:
@@ -266,7 +269,7 @@ def thread(cid):
 
 def inbox():
     st.title("Inbox")
-    ids = [r["company_id"] for r in db.query("select company_id, max(mail_id) m from mail_log group by company_id order by m desc")]
+    ids = [r["company_id"] for r in db.query("select company_id, max(mail_id) m from mail_log where company_id>0 group by company_id order by m desc")]
     others = [r["company_id"] for r in db.query("select distinct company_id from emails") if r["company_id"] not in ids]
     if not ids + others: st.info("No conversations yet."); return
     cid = st.selectbox("Conversation", ids + others, format_func=lambda i: db.get("companies", i)["name"] + ("" if i in ids else "  ·  nothing sent yet"), key="conv")
@@ -306,4 +309,4 @@ def quality():
     if blocked: st.dataframe(pd.DataFrame(blocked)[["domain", "reason"]], hide_index=True, width="stretch")
 
 
-{"Dashboard": dashboard, "Companies": companies, "Inbox": inbox, "Quality": quality}[page]()
+{"Live": live_page.render, "Dashboard": dashboard, "Companies": companies, "Inbox": inbox, "Quality": quality}[page]()

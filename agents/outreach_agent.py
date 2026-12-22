@@ -75,7 +75,7 @@ def _template(co, contact, prefs):
         param, subj, opener, reason, row = pick
         what = (CERT_RX.search(row["evidence_text"]) or QUESTION_RX.search(row["evidence_text"]) or [None])[0] or "compliance"
         page = f"{row['source_type']}" if row["source_type"] != "home" else "homepage"
-        op = opener.format(co=name, page=page, what=what) + "."
+        op = opener.format(co=name, page=page, what=what).replace("homepage page", "homepage") + "."
         subject, ev_used = subj.format(co=name), f"[{param} | {row['source_type']} | {row['source_url']}] {row['evidence_text'][:200]}"
     else:
         op = f"I was looking at {name}'s public website."
