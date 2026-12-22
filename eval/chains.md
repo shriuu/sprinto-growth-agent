@@ -27,7 +27,7 @@ Recommended next step: Prepare for the call on Mon 04 Jan, 11:00 IST.
 ## Price, then delay, then yes
 
 **Prospect:** What does it cost?
-**Agent** (Needs more info, pass): Hello, Thank you for reaching out! While I can't provide specific pricing details, I can assure you that Sprinto offers compliance automation software designed to simplify your journey towards SOC 2, ISO 27001, and GDPR compliance. Our platform streamlines the process, saving you time and effort. A 
+**Agent** (Needs more info, pass): Hello, Thank you for reaching out! While I can't provide specific pricing details, a teammate will be in touch to confirm that information for you. Sprinto offers compliance automation software designed to simplify the process for SOC 2, ISO 27001, and GDPR. Our platform streamlines compliance effor
 
 **Prospect:** Maybe next quarter.
 **Agent** (Hesitant, pass): Hello, That's completely fine, and there's no pressure at all. Timing matters with this. A teammate will check back later. If you'd like to talk sooner, just reply with a day and time that suits you (IST). Best regards, The Sprinto team
@@ -46,7 +46,7 @@ Recommended next step: Prepare for the call on Wed 23 Dec, 11:30 IST.
 **Agent** (Hesitant, pass): Hello, That's completely fine, and there's no pressure at all. Timing matters with this. A teammate will check back later. If you'd like to talk sooner, just reply with a day and time that suits you (IST). Best regards, The Sprinto team
 
 **Prospect:** How long does SOC 2 take with you?
-**Agent** (Needs more info, pass): Hello, Thank you for reaching out! The duration for achieving SOC 2 compliance with Sprinto can vary based on your organization's specific needs and existing processes. Our compliance automation software streamlines the process, making it more efficient. For detailed timelines and any other specific
+**Agent** (Needs more info, pass): Hello, Thank you for reaching out! The timeline for achieving SOC 2 compliance with Sprinto can vary based on your organization's specific needs and current processes. Our compliance automation software streamlines the process, making it more efficient, but a teammate will be able to provide a more 
 
 **Prospect:** Okay, send me some times.
 **Agent** (Interested, pass): Hello, Thank you for getting back to me, I'd be happy to set up a call. Would any of these times work for a 30-minute conversation? • Wed 23 Dec, 12:30 PM IST • Wed 23 Dec, 01:00 PM IST • Wed 23 Dec, 01:30 PM IST If none of them suit you, just send me a time that does. Best regards, The Sprinto team
@@ -56,7 +56,7 @@ Recommended next step: Nudge 1 of 2 on Thu 24 Dec, to get them to pick a time.
 ## Unhappy with their tool
 
 **Prospect:** We already use Vanta but it is painful. What do you do differently?
-**Agent** (Needs more info, pass): Hello, Thank you for reaching out and sharing your experience. Sprinto offers a streamlined approach to compliance automation for SOC 2, ISO 27001, and GDPR, focusing on simplifying the process and reducing the burden on your team. Our software integrates seamlessly with your existing tools, providi
+**Agent** (Needs more info, pass): Hello, Thank you for reaching out and sharing your experience with Vanta. At Sprinto, we focus on simplifying compliance automation for SOC 2, ISO 27001, and GDPR, streamlining the process to reduce the pain points often associated with compliance management. Our platform provides a user-friendly in
 
 **Prospect:** Fine, let's set up a call.
 **Agent** (Interested, pass): Hello, Thank you for getting back to me, I'd be happy to set up a call. Would any of these times work for a 30-minute conversation? • Wed 23 Dec, 12:30 PM IST • Wed 23 Dec, 01:00 PM IST • Wed 23 Dec, 01:30 PM IST If none of them suit you, just send me a time that does. Best regards, The Sprinto team
@@ -126,37 +126,37 @@ Recommended next step: Write to the person they named.
 **Agent** (Interested, pass): Hello, Wonderful, you're booked for Wednesday 23 December 2026, 12:30 IST. The invite is attached. Add to Google Calendar: https://calendar.google.com/calendar/render?action=TEMPLATE&text=Sprinto+intro+call%3A+Moves+a+booked+call&dates=20261223T070000Z%2F20261223T073000Z I look forward to speaking w
 
 **Prospect:** Sorry, can we reschedule?
-**Agent** (Interested, pass): Hello, Of course, no problem at all. I've released Wednesday 23 December, 12:30 IST. Would one of these work instead? • Wednesday 23 December, 12:30 IST • Wednesday 23 December, 13:00 IST • Wednesday 23 December, 13:30 IST Best regards, The Sprinto team
+**Agent** (Interested, pass): Hello, Of course, no problem at all. I've released Wednesday 23 December, 12:30 IST. Would one of these work instead? • Wednesday 23 December, 13:00 IST • Wednesday 23 December, 13:30 IST • Wednesday 23 December, 14:00 IST Best regards, The Sprinto team
 
 **Prospect:** The second one works.
-**Agent** (Interested, pass): Hello, Wonderful, you're booked for Wednesday 23 December 2026, 13:00 IST. The invite is attached. Add to Google Calendar: https://calendar.google.com/calendar/render?action=TEMPLATE&text=Sprinto+intro+call%3A+Moves+a+booked+call&dates=20261223T073000Z%2F20261223T080000Z I look forward to speaking w
+**Agent** (Interested, pass): Hello, Wonderful, you're booked for Wednesday 23 December 2026, 13:30 IST. The invite is attached. Add to Google Calendar: https://calendar.google.com/calendar/render?action=TEMPLATE&text=Sprinto+intro+call%3A+Moves+a+booked+call&dates=20261223T080000Z%2F20261223T083000Z I look forward to speaking w
 
-Recommended next step: Prepare for the call on Wed 23 Dec, 13:00 IST.
+Recommended next step: Prepare for the call on Wed 23 Dec, 13:30 IST.
 
 ## Cancels a booked call
 
 **Prospect:** Let's set up a call.
-**Agent** (Interested, pass): Hello, Thank you for getting back to me, I'd be happy to set up a call. Would any of these times work for a 30-minute conversation? • Wed 23 Dec, 02:00 PM IST • Wed 23 Dec, 02:30 PM IST • Wed 23 Dec, 03:00 PM IST If none of them suit you, just send me a time that does. Best regards, The Sprinto team
+**Agent** (Interested, pass): Hello, Thank you for getting back to me, I'd be happy to set up a call. Would any of these times work for a 30-minute conversation? • Wed 23 Dec, 12:30 PM IST • Wed 23 Dec, 02:30 PM IST • Wed 23 Dec, 03:00 PM IST If none of them suit you, just send me a time that does. Best regards, The Sprinto team
 
 **Prospect:** The first one works.
-**Agent** (Interested, pass): Hello, Wonderful, you're booked for Wednesday 23 December 2026, 14:00 IST. The invite is attached. Add to Google Calendar: https://calendar.google.com/calendar/render?action=TEMPLATE&text=Sprinto+intro+call%3A+Cancels+a+booked+call&dates=20261223T083000Z%2F20261223T090000Z I look forward to speaking
+**Agent** (Interested, pass): Hello, Wonderful, you're booked for Wednesday 23 December 2026, 12:30 IST. The invite is attached. Add to Google Calendar: https://calendar.google.com/calendar/render?action=TEMPLATE&text=Sprinto+intro+call%3A+Cancels+a+booked+call&dates=20261223T070000Z%2F20261223T073000Z I look forward to speaking
 
 **Prospect:** I need to cancel our call, sorry.
-**Agent** (Hesitant, pass): Hello, Thank you for letting me know. I've cancelled our call on Wednesday 23 December, 14:00 IST, so there's nothing you need to do. Whenever it suits you, just reply and we'll find a new time. Best regards, The Sprinto team
+**Agent** (Hesitant, pass): Hello, Thank you for letting me know. I've cancelled our call on Wednesday 23 December, 12:30 IST, so there's nothing you need to do. Whenever it suits you, just reply and we'll find a new time. Best regards, The Sprinto team
 
 Recommended next step: Call cancelled. Wait for them, or offer a new time.
 
 ## Other time zone
 
 **Prospect:** Can we talk Tuesday at 3pm EST?
-**Agent** (Interested, pass): Hello, Thank you. So that I get the time right, could you share it in IST? Best regards, The Sprinto team
+**Agent** (Interested, pass): Hello, Thank you for getting back to me. Since we're in different time zones, I'll look for a time that is comfortable for both of us. We're based in India and take calls from 10:00 to 19:00 IST on weekdays. Would one of these work for you? • Wednesday 23 December, 18:30 IST (08:00 EST for you) • Th
 
 Recommended next step: Send them a time by hand.
 
 ## Wants it in writing
 
 **Prospect:** Can you send me more details by email first?
-**Agent** (Needs more info, pass): Hello, Thank you for reaching out! Sprinto specializes in compliance automation software for SOC 2, ISO 27001, and GDPR, helping businesses streamline their compliance processes efficiently. While I can't provide detailed information via email, I’d love to discuss how our solution can meet your need
+**Agent** (Needs more info, pass): Hello, Thank you for reaching out! Sprinto provides compliance automation software designed to streamline your journey towards SOC 2, ISO 27001, and GDPR compliance. Our platform simplifies the process, helping you save time and reduce the complexity of maintaining compliance. I’d be happy to discus
 
 Recommended next step: Check the agent's answer, then propose a time.
 
@@ -172,7 +172,7 @@ Recommended next step: Closed: no reply. Nothing more is sent.
 ## Offered times, then silence
 
 **Prospect:** Can we set up a call?
-**Agent:** Hello, Thank you for getting back to me, I'd be happy to set up a call. Would any of these times work for a 30-minute conversation? • Wed 23 Dec, 02:00 PM IST • Wed 23 Dec, 02:30 PM IST • Wed 23 Dec, 
+**Agent:** Hello, Thank you for getting back to me, I'd be happy to set up a call. Would any of these times work for a 30-minute conversation? • Wed 23 Dec, 12:30 PM IST • Wed 23 Dec, 02:30 PM IST • Wed 23 Dec, 
 - Day 2: nudge 1 of 2
 - Day 5: nudge 2 of 2
 - Day 12: closed as no reply

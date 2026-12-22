@@ -32,7 +32,7 @@ REQUEST_TIMEOUT = 12
 # Sprinto meeting constraints
 MEETING_TZ = "Asia/Kolkata"
 MEETING_MINUTES = 30
-DAY_START_HOUR, DAY_END_HOUR = 10, 18
+DAY_START_HOUR, DAY_END_HOUR = 10, 19
 MIN_GAP_MINUTES = 30  # "never back-to-back"
 
 

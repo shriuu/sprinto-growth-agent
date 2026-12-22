@@ -26,9 +26,9 @@
 
 > Hello,
 > 
-> Thank you for reaching out! Sprinto offers compliance automation software specifically designed for SOC 2, ISO 27001, and GDPR. Our platform streamlines the compliance process, making it easier for your organization to meet regulatory requirements efficiently.
+> Thank you for reaching out! Sprinto offers compliance automation software designed for SOC 2, ISO 27001, and GDPR, streamlining the compliance process for your organization. While I can’t provide specific pricing details, a teammate will follow up with you to clarify that information.
 > 
-> I recommend connecting with one of our team members, who can provide detailed information on pricing and other specifics. If you're interested, I’d be happy to schedule a 30-minute call to discuss how Sprinto can support your compliance needs.
+> If you're interested, I’d love to schedule a 30-minute call to discuss how Sprinto can support your compliance needs further.
 > 
 > Best regards,
 > The Sprinto team
@@ -57,8 +57,8 @@
 > Would one of these work instead?
 > 
 > • Wednesday 23 December, 10:00 IST
-> • Wednesday 23 December, 10:30 IST
 > • Wednesday 23 December, 11:00 IST
+> • Wednesday 23 December, 11:30 IST
 > 
 > Best regards,
 > The Sprinto team
@@ -287,9 +287,9 @@ _(stays silent)_
 
 > Hello,
 > 
-> Thank you for reaching out! Sprinto specializes in compliance automation software, helping businesses streamline their processes for SOC 2, ISO 27001, and GDPR compliance. Our platform simplifies the complexities of compliance, making it easier for organizations to meet regulatory requirements efficiently.
+> Thank you for reaching out! Sprinto provides compliance automation software designed to simplify the process of achieving and maintaining certifications like SOC 2, ISO 27001, and GDPR. Our platform streamlines compliance workflows, helping organizations save time and reduce the complexity of audits.
 > 
-> If you have any specific questions or need further details, a teammate will be happy to assist you. I’d also love to offer you a 30-minute call to discuss how Sprinto can support your compliance needs.
+> If you’d like to learn more about how Sprinto can benefit your organization, I’d be happy to discuss it further during a 30-minute call.
 > 
 > Best regards,
 > The Sprinto team
@@ -438,9 +438,9 @@ Recommended next step: Closed. Never contact again.
 
 > Hello,
 > 
-> Thank you for reaching out and sharing your experience. At Sprinto, we focus on simplifying compliance automation for SOC 2, ISO 27001, and GDPR, making the process more efficient and less stressful. Our platform streamlines documentation, evidence collection, and continuous monitoring, allowing you to focus on your core business.
+> Thank you for reaching out and sharing your experience. At Sprinto, we focus on simplifying compliance automation for SOC 2, ISO 27001, and GDPR. Our software streamlines the entire process, making it easier for teams to manage compliance requirements without the usual headaches.
 > 
-> I’d love to discuss how Sprinto can alleviate your compliance challenges further. Would you be open to a 30-minute call?
+> I’d love to discuss how our solution can specifically address your challenges. Would you be open to a 30-minute call to explore this further?
 > 
 > Best regards,
 > The Sprinto team

@@ -25,7 +25,7 @@ cp .env.example .env        # all keys optional
 - Funding stage and traction are never inferred; missing evidence is "unknown".
 - Already-certified companies → REVIEW REQUIRED; no named certification ≠ disqualified; score never overrides hard disqualifiers.
 - Only `APPROVED` emails can be marked sent; edits reset approval.
-- Meetings: 30 min, Mon-Fri, 10:00-18:00 Asia/Kolkata, ≥30 min gap (no back-to-back), no overlaps, none in the past.
+- Meetings: 30 min, Mon-Fri, 10:00-19:00 Asia/Kolkata, ≥30 min gap (no back-to-back), no overlaps, none in the past.
 - Learning: a pattern becomes an active preference after `LEARNING_APPLY_MIN_RECURRENCE` (default 2) edits; re-saving one email never double counts.
 
 ## Known limitations

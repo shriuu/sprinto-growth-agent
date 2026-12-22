@@ -106,7 +106,7 @@ def _compose(company_id, text, out):
     if intent == "not_interested": return "Thank you for letting me know, I appreciate the straight answer. We won't follow up again.\n\nIf compliance moves up your list later, you're welcome to reply to this email."
     if intent == "out_of_office": return None                                   # never answer an auto-responder
     if outcome.startswith("DONE"): return None                                  # "thanks, see you" needs no answer
-    if note == "timezone": return "Thank you. So that I get the time right, could you share it in IST?"
+    if note == "timezone": return "Thank you for getting back to me. " + out["message"]
     if intent == "maybe": return "That's completely fine, and there's no pressure at all. Timing matters with this.\n\nA teammate will check back later. If you'd like to talk sooner, just reply with a day and time that suits you (IST)."
     if intent == "referral": return "Thank you for pointing me the right way, that's really helpful. A teammate will take it from here."
     if intent == "interested": return "Thank you, I'd be glad to set this up. I couldn't confirm a time automatically, so a teammate will send you one shortly."

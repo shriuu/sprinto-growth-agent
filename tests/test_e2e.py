@@ -153,10 +153,10 @@ step(11, "Meeting validation: weekday, IST, 30 min, hours, no back-to-back")
 IST = ZoneInfo("Asia/Kolkata"); now = datetime(2026, 12, 14, 9, 0, tzinfo=IST)  # Monday
 mon = lambda h, m=0, d=15: datetime(2026, 12, d, h, m, tzinfo=IST)
 assert S.validate_meeting_slot(mon(11), now)["valid"]
-assert not S.validate_meeting_slot(mon(9, 30), now)["valid"] and not S.validate_meeting_slot(mon(17, 45), now)["valid"]
+assert not S.validate_meeting_slot(mon(9, 30), now)["valid"] and not S.validate_meeting_slot(mon(18, 45), now)["valid"]
 assert S.validate_meeting_slot(mon(17, 30), now)["valid"]
 assert not S.validate_meeting_slot(datetime(2026, 12, 19, 11, tzinfo=IST), now)["valid"]  # Saturday
-assert not S.validate_meeting_slot(datetime(2026, 12, 15, 13, 0, tzinfo=ZoneInfo("UTC")), now)["valid"]  # 13:00 UTC = 18:30 IST
+assert not S.validate_meeting_slot(datetime(2026, 12, 15, 14, 0, tzinfo=ZoneInfo("UTC")), now)["valid"]  # 14:00 UTC = 19:30 IST
 assert S.validate_meeting_slot(datetime(2026, 12, 15, 6, 0, tzinfo=ZoneInfo("UTC")), now)["valid"]  # 06:00 UTC = 11:30 IST
 assert not S.validate_meeting_slot(datetime(2026, 12, 13, 11, tzinfo=IST), now)["valid"]
 m = S.create_meeting(ids["strong"], cid, mon(11), now); assert m["ok"] and m["calendar_source"] == "SIMULATED" and "SIMULATED" in m["note"]
@@ -165,7 +165,7 @@ for h, mi, why in [(11, 0, "overlap"), (10, 30, "back-to-back before"), (11, 30,
     v = S.validate_meeting_slot(mon(h, mi), now); assert not v["valid"], (h, mi, v)
 assert S.validate_meeting_slot(mon(12, 0), now)["valid"]
 slots = S.get_available_slots("2026-12-15", now)
-assert all(10 <= s.hour < 18 and s.weekday() < 5 for s in slots) and mon(11) not in slots and mon(10, 30) not in slots and mon(11, 30) not in slots and mon(12) in slots
+assert all(10 <= s.hour < 19 and s.weekday() < 5 for s in slots) and mon(11) not in slots and mon(10, 30) not in slots and mon(11, 30) not in slots and mon(12) in slots
 assert S.get_available_slots("2026-12-19", now) == []
 alt = S.respond_to_proposal(ids["uncertain"], None, mon(11, 30), now); assert alt["action"] == "COUNTER_PROPOSE" and alt["alternatives"]
 times, _ = S.parse_proposed_times("How about tomorrow at 3pm?", now); assert times[0].hour == 15

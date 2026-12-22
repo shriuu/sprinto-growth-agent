@@ -67,7 +67,7 @@ def _deterministic(text):
 
 def _actions(cat, fu_date, name="there"):
     sr = {
-        "INTERESTED": f"Hi {name}, great to hear. I can offer a few 30-minute slots on weekdays between 10:00 and 18:00 IST. Which of these works best?",
+        "INTERESTED": f"Hi {name}, great to hear. I can offer a few 30-minute slots on weekdays between 10:00 and 19:00 IST. Which of these works best?",
         "REQUEST FOR INFORMATION": f"Hi {name}, thanks for asking. [Answer their specific question / attach the relevant material.] Happy to walk through it on a 30-minute call if useful.",
         "FOLLOW UP LATER": f"Hi {name}, thanks for letting me know. I'll reach out again {'around ' + fu_date if fu_date else 'then'}.",
         "WRONG PERSON / REFERRAL": f"Hi {name}, thank you for pointing me in the right direction. [Confirm referral name/role.]",

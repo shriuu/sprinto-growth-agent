@@ -26,7 +26,7 @@ class State(TypedDict, total=False):
     crm_logged: bool
     # plumbing (not part of the schema contract)
     company_id: int; contact_id: Optional[int]; reply_text: str; reply_id: Optional[int]; category: str
-    requested: Optional[str]; free_slots: list; outbox: list; trace: list; halted: Optional[str]; outcome: str; now: Optional[str]; guard: Optional[str]
+    requested: Optional[str]; free_slots: list; outbox: list; trace: list; halted: Optional[str]; outcome: str; now: Optional[str]; guard: Optional[str]; message: str
     status: str; intent: str; note: str   # status: ok | skipped | escalated | aborted
 
 
@@ -35,7 +35,7 @@ TOOL_SPECS = {
                    "use_when": "Replying to an interested prospect with times or a confirmation.",
                    "not_when": "To a prospect who said not interested, to anyone on the do-not-contact list, or to confirm a meeting that is not booked.",
                    "returns": "{queued: bool, draft_id}. A failure here is non-blocking."},
-    "check_calendar": {"does": "Reports whether a given day has open 30-minute slots (weekdays, 10:00-18:00 IST, 30-min gap).",
+    "check_calendar": {"does": "Reports whether a given day has open 30-minute slots (weekdays, 10:00-19:00 IST, 30-min gap).",
                        "use_when": "Before proposing times and before accepting a time the prospect suggested.",
                        "not_when": "For dates more than 30 days out, weekends, or to book anything (read only).",
                        "returns": "{status: free | busy | no_calendar_access, slots: [...], source}."},
@@ -168,6 +168,28 @@ def _picked(text, offered):
     return None
 
 
+def offer_flexible(company_id, contact_id, zone, now=None, not_this=None):
+    """Hold three slots and show each in IST and in their time. Returns (ISO starts, message)."""
+    slots = [s for s in S.flexible_slots(zone, 4, now) if s.isoformat() != not_this][:3]
+    lines = []
+    for s in slots:
+        S.propose_slot(company_id, contact_id, s, now)
+        theirs = s.astimezone(zone)
+        label = theirs.tzname() if theirs.tzname()[0].isalpha() else zone.key.split("/")[-1] + " time"
+        day = "" if theirs.date() == s.date() else theirs.strftime("%A ")
+        lines.append(f"• {s:%A %d %B, %H:%M} IST ({day}{theirs:%H:%M} {label} for you)")
+    return [s.isoformat() for s in slots], ("Since we're in different time zones, I'll look for a time that is comfortable for both of us. "
+            "We're based in India and take calls from 10:00 to 19:00 IST on weekdays.\n\nWould one of these work for you?\n\n" + "\n".join(lines) +
+            "\n\nIf none of them is comfortable, tell me the hours that suit you and we'll find something flexible.")
+
+
+def _picked_abroad(text, offered, zone, words):
+    """They answered in their own time ('9am EST works'): match it against the times we offered, shown in their zone."""
+    theirs = [datetime.fromisoformat(s).astimezone(zone).isoformat() for s in offered[-3:]]
+    hit = _picked(text.replace(words, " "), theirs)
+    return offered[-3:][theirs.index(hit)] if hit else None
+
+
 def n_classify(st):
     st["reply_round"] = st.get("reply_round", 0) + 1
     st["status"], st["note"] = "ok", ""
@@ -182,8 +204,12 @@ def n_classify(st):
         r = reply_agent.classify_reply(text)
     cat, intent = r["category"], r["intent"]
     pending = st.get("meeting_status") == "pending_confirmation"
-    pick = _picked(text, st.get("times_proposed") or []) if pending else None
+    zone, words = S.zone_of(text)
+    offered = st.get("times_proposed") or []
+    pick = (_picked_abroad(text, offered, zone, words) if zone else _picked(text, offered)) if pending else None
     when, zone_flags = S.parse_proposed_times(text, _now(st))
+    if zone and intent not in ("not_interested", "rejected", "referral", "out_of_office") and (re.search(r"\d", text) or S.detect_meeting_intent(text)):
+        cat, intent = "INTERESTED", "interested"     # a time or a call in their timezone
     if pending and intent not in ("not_interested", "rejected", "referral", "out_of_office") and (when or pick):
         cat, intent = "INTERESTED", "interested"     # we offered times; a reply that names one is an answer, whatever its wording
     st["category"], st["intent"] = cat, intent
@@ -200,8 +226,11 @@ def n_classify(st):
     if intent == "out_of_office":
         st["outcome"] = "WAITING: out of office, follow-ups paused until they are back"
     else:
-        if zone_flags:
-            st["note"] = "timezone"; return _escalate(st, "they gave a time in another timezone")
+        if zone_flags and not pick:
+            st["times_proposed"], st["message"] = offer_flexible(st["company_id"], st.get("contact_id"), zone, _now(st))
+            st["meeting_status"], st["note"] = "pending_confirmation", "timezone"
+            st["halted"], st["outcome"] = "timezone", "WAITING: offered times that suit both time zones"
+            return st
         st["requested"] = pick or (when[0].isoformat() if when else None)
     return st
 
@@ -305,9 +334,9 @@ def cancel_meetings(company_id):
     return gone
 
 
-def offer_new_times(company_id, contact_id, now=None):
+def offer_new_times(company_id, contact_id, now=None, not_this=None):
     """Hold three fresh slots. Returns (ISO starts, bulleted text)."""
-    slots = [s.isoformat() for s in S.next_slots(3, now)]
+    slots = [s.isoformat() for s in S.next_slots(4, now) if s.isoformat() != not_this][:3]
     for s in slots: S.propose_slot(company_id, contact_id, datetime.fromisoformat(s), now)
     return slots, "\n".join("• " + _nice(s) for s in slots)
 
@@ -328,21 +357,27 @@ def _after_booking(st_company, text, contact_id, now=None):
                  category=r["category"], guard="instruction-like text" if guard else None, note="", halted=None,
                  trace=[{"node": "after booking", "category": r["category"]}], outcome="DONE: meeting already booked, nothing to change")
     booked = db.list_where("meetings", company_id=st_company, meeting_status="CONFIRMED", order_by="start_time")[-1]
-    when, zone = S.parse_proposed_times(text, now)
+    when, zone_flags = S.parse_proposed_times(text, now)
+    zone = S.zone_of(text)[0]
     if cancel or move: base["intent"] = "interested" if move or when else "maybe"      # never read a change of plan as an absence notice
     if guard: _escalate(base, "instruction-like text after booking")
-    elif (cancel or move) and when and not zone:                           # they named the new time
+    elif (cancel or move) and when and not zone_flags:                           # they named the new time
         cancel_meetings(st_company)
         made = S.create_meeting(st_company, contact_id, when[0], now)
         if made["ok"]:
             base.update(outbox=[{"subject": "Confirmed: intro call", "body": ""}], outcome="DONE: meeting moved")
         else:
-            slots, nice = offer_new_times(st_company, contact_id, now)
+            slots, nice = offer_new_times(st_company, contact_id, now, booked['start_time'])
             base.update(meeting_status="pending_confirmation", times_proposed=slots, crm_logged=False, note="moved_offer", outcome="WAITING: times proposed after a move",
                         message=f"Of course. That time isn't open on our side, I'm sorry. Would one of these work instead?\n\n{nice}")
+    elif move and zone:                                                   # another timezone: never book blind
+        cancel_meetings(st_company)
+        slots, msg = offer_flexible(st_company, contact_id, zone, now, booked['start_time'])
+        base.update(meeting_status="pending_confirmation", times_proposed=slots, crm_logged=False, note="moved_offer", outcome="WAITING: times proposed after a move",
+                    message=f"Of course, no problem at all. I've released {_nice(booked['start_time'])}.\n\n{msg}")
     elif move:
         cancel_meetings(st_company)
-        slots, nice = offer_new_times(st_company, contact_id, now)
+        slots, nice = offer_new_times(st_company, contact_id, now, booked['start_time'])
         base.update(meeting_status="pending_confirmation", times_proposed=slots, crm_logged=False, note="moved_offer", outcome="WAITING: times proposed after a move",
                     message=f"Of course, no problem at all. I've released {_nice(booked['start_time'])}.\n\nWould one of these work instead?\n\n{nice}")
     elif cancel:

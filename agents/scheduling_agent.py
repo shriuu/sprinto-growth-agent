@@ -1,4 +1,4 @@
-"""Meeting Scheduling Agent: 30 min, weekdays, 10:00-18:00 Asia/Kolkata, no back-to-back. Honest about mock vs real calendar."""
+"""Meeting Scheduling Agent: 30 min, weekdays, 10:00-19:00 Asia/Kolkata, no back-to-back. Honest about mock vs real calendar."""
 import re
 from datetime import datetime, date, time, timedelta
 from zoneinfo import ZoneInfo
@@ -64,10 +64,36 @@ def detect_meeting_intent(text):
     return bool(re.search(r"\b(meet|meeting|call|chat|demo|schedule|calendar|availab|slot|tuesday|monday|wednesday|thursday|friday|tomorrow)\b", text or "", re.I))
 
 
+ZONES = ((r"pst|pdt|pacific time", "America/Los_Angeles"), (r"est|edt|eastern (?:standard |daylight )?time", "America/New_York"),
+         (r"cst|cdt|central time", "America/Chicago"), (r"cet|cest|central european", "Europe/Berlin"), (r"bst|london time|uk time", "Europe/London"),
+         (r"utc|gmt", "UTC"), (r"sgt|singapore time", "Asia/Singapore"), (r"dubai time|gulf time", "Asia/Dubai"),
+         (r"aest|aedt|sydney time", "Australia/Sydney"), (r"jst|tokyo time", "Asia/Tokyo"))
+
+
+def zone_of(text):
+    """(ZoneInfo, the words that named it) for a non-IST timezone in a reply, else (None, "")."""
+    for rx, name in ZONES:
+        m = re.search(r"\b(?:" + rx + r")\b", text or "", re.I)
+        if m: return ZoneInfo(name), m[0]
+    return None, ""
+
+
+def flexible_slots(zone, n=3, now=None):
+    """One open slot on each of the next n working days: the one nearest 11:00 for the other side."""
+    out, d = [], _now(now).date()
+    for _ in range(30):
+        free = get_available_slots(d, now)
+        if free:
+            out.append(min(free, key=lambda s: abs((s.astimezone(zone).hour + s.astimezone(zone).minute / 60 - 11 + 12) % 24 - 12)))
+            if len(out) == n: break
+        d += timedelta(days=1)
+    return out
+
+
 def parse_proposed_times(text, now=None):
     """Best-effort parse of times in a reply. Times with an explicit non-IST zone are returned as needing human conversion."""
     n, found, flags = _now(now), [], []
-    if re.search(r"\b(pst|pdt|est|edt|cst|cet|utc|gmt|bst|sgt)\b", text or "", re.I):
+    if zone_of(text)[0]:
         flags.append("Reply mentions a non-IST timezone: convert manually before proposing")
         return found, flags
     for m in re.finditer(r"(20\d\d-\d\d-\d\d)[ T](\d{1,2}):(\d\d)", text or ""):

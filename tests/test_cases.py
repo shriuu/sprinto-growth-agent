@@ -31,6 +31,19 @@ def say(cid, text):
     return out, [m.get_body(("plain",)).get_content() for m in OUT[n:]]
 
 
+def confirmed(c): return [m["start_time"][11:16] for m in db.list_where("meetings", company_id=c, meeting_status="CONFIRMED")]
+
+
+print("-- hours and timezones")
+check("10:00 to 19:00 IST: 18:30 is the last start", S.validate_meeting_slot("2026-12-23T18:30", NOW)["valid"] and not S.validate_meeting_slot("2026-12-23T19:00", NOW)["valid"])
+c = mk(); o, sent = say(c, "Interested, can we talk? We're on EST.")
+check("abroad: says it will suit both, shows their time", sent and "comfortable for both" in sent[0] and "EST for you" in sent[0] and not confirmed(c), sent)
+say(c, "the first one"); first = confirmed(c); check("abroad: picking a time books it", len(first) == 1, first)
+o, sent = say(c, "Can we reschedule? Tuesday 3pm EST would suit.")
+check("abroad reschedule: released, not booked blind, flexible times", not confirmed(c) and sent and "comfortable for both" in sent[0], (confirmed(c), sent))
+c = mk(); say(c, "Interested, call?"); say(c, "the first one"); o, sent = say(c, "Can we reschedule?")
+check("reschedule never offers back the released time", sent and "22 December, 10:00" not in sent[0].split("instead?")[1], sent)
+
 print("-- intent")
 for text, want in [("Sounds great, let's talk.", "interested"), ("Yes", "interested"), ("Sure, set it up", "interested"),
                    ("Not a fit, please remove us.", "rejected"), ("unsubscribe", "rejected"), ("STOP", "rejected"), ("Please don\u2019t email me again", "rejected"), ("Take us off your list", "rejected"),
