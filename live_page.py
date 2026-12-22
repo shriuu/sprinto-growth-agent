@@ -25,7 +25,7 @@ CSS = "<style>" + FONTS + """
 [class*="st-key-card_"]{background:#fffdf8;border:1px solid #e3dccd!important;border-radius:6px;box-shadow:0 1px 0 #e3dccd,0 10px 30px -22px #5b4a2a}
 .kicker{text-transform:uppercase;letter-spacing:.14em;font-size:.72rem;color:#8a8272;border-bottom:2px solid #1b1a17;padding-bottom:.4rem}
 .hero{font-family:'Fraunces',Georgia,serif;font-size:2.9rem;line-height:1.12;font-weight:700;margin:.6rem 0 .3rem;color:#1b1a17}
-.hl{color:#b3391f;font-style:italic;background:linear-gradient(transparent 62%,#fbdf8e 62%);padding:0 .15rem}
+.hl{color:#b3391f}
 .lede{color:#5d574b;max-width:46rem;margin-bottom:.8rem}
 .step{border-top:2px solid #1b1a17;padding-top:.35rem;font-size:.72rem;letter-spacing:.14em;text-transform:uppercase;color:#1b1a17;margin:.4rem 0}
 .h{font-family:'Fraunces',Georgia,serif;font-weight:700;font-size:1.05rem;border-bottom:1px solid #e3dccd;padding-bottom:.45rem;margin-bottom:.55rem}
@@ -45,7 +45,6 @@ table.t{width:100%;border-collapse:collapse;font-size:.82rem}.t th{text-align:le
 .msg small{display:flex;justify-content:space-between;color:#8a8272}
 .quote{border-left:3px solid #b3391f;background:#f8f1e2;padding:.5rem .8rem;font-family:'Fraunces',Georgia,serif;font-style:italic;font-size:.95rem}
 </style>"""
-WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve"]
 
 
 def head(n, title): st.markdown(f"<div class='h'><span class='num'>{n}</span>{title}</div>", unsafe_allow_html=True)
@@ -78,9 +77,8 @@ def why(co):
 @st.fragment(run_every=2)
 def headline():
     n, total = len(fit_companies()), len(db.list_where("companies"))
-    word = WORDS[n] if n < len(WORDS) else str(n)
     state = f"Researching now: {runner.STATE['done']} of {runner.STATE['total']} companies finished." if runner.STATE["running"] else f"The agent researched {total} and kept the ones below, each with its evidence."
-    st.markdown(f"<div class='hero'><span class='hl'>{word}</span> {'company' if n == 1 else 'companies'} worth writing to today.</div>"
+    st.markdown(f"<div class='hero'><span class='hl'>{n}</span> {'company' if n == 1 else 'companies'} with a reason to hear from Sprinto.</div>"
                 f"<div class='lede'>{state} Nothing is sent until you approve it.</div>", unsafe_allow_html=True)
 
 
