@@ -14,6 +14,7 @@ except Exception:
 
 from utils import config
 import live_page
+import selection
 from database import db, seed
 from services import mailbox, pipeline, gemini_service, followups
 from agents import discovery_agent, feedback_agent, outreach_agent, qualification_agent as qa
@@ -81,7 +82,7 @@ def next_follow_up(cid):
 
 def safe(text):
     """Show an outsider's text as plain text: no HTML, no markdown links or images."""
-    return re.sub(r"([\\`*_\[\]()#!|~])", lambda m: f"&#{ord(m[1])};", html.escape(text)).replace("\n", "<br>")
+    return re.sub(r"([\\`*_\[\]()#!|~])", lambda m: f"&#{ord(m[1])};", html.escape(text, quote=False)).replace("\n", "<br>")
 
 
 def pipeline_rows():
@@ -127,6 +128,11 @@ def dashboard():
     for col, (label, n) in zip(st.columns(6), cells): col.metric(label, n, border=True)
     if not rows: st.info("Add a company on the Companies page to begin."); return
 
+    names = {r["id"]: r["Company"] for r in rows}
+    chosen = st.selectbox("Company", list(names), format_func=names.get, **selection.bind("dash_pick", list(names)))
+    row = next(r for r in rows if r["id"] == chosen)
+    st.markdown(f"**{row['Company']}** · score {row['Score']} · {row['Fit']} · {row['Stage']} · {row['Contact']}")
+
     waiting = [(r["Company"], needs_person(r["id"])) for r in rows if r["Stage"] == "Needs you"]
     if waiting:
         st.subheader("Needs you")
@@ -147,15 +153,17 @@ def dashboard():
         if not meetings: st.markdown("<p class='muted'>None booked yet.</p>", unsafe_allow_html=True)
         for m in meetings:
             st.markdown(f"**{db.get('companies', m['company_id'])['name']}**  \n{datetime.fromisoformat(m['start_time']).strftime('%a %d %b, %H:%M IST')}")
-        st.subheader("Recent activity")
-        feed = db.query("select * from mail_log where company_id>0 order by mail_id desc limit 6")
+        st.subheader(f"Activity: {row['Company']}")
+        feed = db.query("select * from mail_log where company_id=? order by mail_id desc limit 6", (chosen,))
         if not feed: st.markdown("<p class='muted'>No emails yet.</p>", unsafe_allow_html=True)
         for m in feed:
             verb = "Reply from" if m["direction"] == "IN" else ("Email sent to" if m["status"] == "SENT" else "Send failed for")
             st.markdown(f"{verb} **{db.get('companies', m['company_id'])['name']}** <span class='muted'>{when(m['created_at'])}</span>", unsafe_allow_html=True)
 
     st.subheader("Pipeline")
-    st.dataframe(pd.DataFrame(rows).drop(columns="id"), hide_index=True, width="stretch",
+    table = pd.DataFrame(rows).drop(columns="id")
+    table.insert(0, "Selected", ["▶" if r["id"] == chosen else "" for r in rows])
+    st.dataframe(table, hide_index=True, width="stretch",
                  column_config={"Website": st.column_config.LinkColumn(display_text=r"https?://(.*)"),
                                 "Score": st.column_config.ProgressColumn(min_value=0, max_value=100, format="%d")})
 
@@ -187,9 +195,8 @@ def companies():
     rows = pipeline_rows()
     if not rows: return
     ids, names = [r["id"] for r in rows], {r["id"]: f"{r['Company']}  ·  {r['Score']}  ·  {r['Fit']}" for r in rows}
-    if "open_next" in st.session_state: st.session_state["open"] = st.session_state.pop("open_next")
-    if st.session_state.get("open") not in ids: st.session_state["open"] = ids[0]
-    cid = st.selectbox("Company", ids, format_func=names.get, key="open")
+    if "open_next" in st.session_state: st.session_state["company"] = st.session_state.pop("open_next")
+    cid = st.selectbox("Company", ids, format_func=names.get, **selection.bind("open", ids))
     co = db.get("companies", cid)
     row = next(r for r in rows if r["id"] == cid)
 
@@ -273,7 +280,7 @@ def inbox():
     ids = [r["company_id"] for r in db.query("select company_id, max(mail_id) m from mail_log where company_id>0 group by company_id order by m desc")]
     others = [r["company_id"] for r in db.query("select distinct company_id from emails") if r["company_id"] not in ids]
     if not ids + others: st.info("No conversations yet."); return
-    cid = st.selectbox("Conversation", ids + others, format_func=lambda i: db.get("companies", i)["name"] + ("" if i in ids else "  ·  nothing sent yet"), key="conv")
+    cid = st.selectbox("Conversation", ids + others, format_func=lambda i: db.get("companies", i)["name"] + ("" if i in ids else "  ·  nothing sent yet"), **selection.bind("conv", ids + others))
     thread(cid)
     with st.expander("Test a prospect reply"):
         say = None
@@ -297,8 +304,10 @@ def quality():
         col.metric(label, v, border=True)
     st.markdown(f"<p class='muted'>Disagreement runs from 0 (approved untouched) to 100 (rejected). Shown after {rep['min_n']} reviews; above {rep['flag_at']} keep a person in the loop.</p>", unsafe_allow_html=True)
     if rep["table"]: st.dataframe(pd.DataFrame(rep["table"]), hide_index=True, width="stretch")
-    st.subheader("Corrections")
-    cr = db.list_where("corrections", order_by="correction_id desc")
+    cos = {c["company_id"]: c["name"] for c in db.list_where("companies", order_by="qualification_score desc")}
+    chosen = st.selectbox("Company", list(cos), format_func=cos.get, **selection.bind("qual_pick", list(cos))) if cos else None
+    st.subheader(f"Corrections: {cos[chosen]}" if chosen else "Corrections")
+    cr = db.list_where("corrections", company_id=chosen, order_by="correction_id desc") if chosen else []
     if cr: st.dataframe(pd.DataFrame(cr)[["decision", "change_pct", "segment", "stage", "contact_role", "why", "created_at"]], hide_index=True, width="stretch")
     else: st.markdown("<p class='muted'>Approve, edit or reject a draft to start the record.</p>", unsafe_allow_html=True)
     st.subheader("Do not contact")

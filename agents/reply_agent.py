@@ -89,6 +89,8 @@ def _actions(cat, fu_date, name="there"):
 REJECT_RX = r"unsubscribe|remove (?:me|us)\b|take (?:me|us) off|stop (?:emailing|contacting|sending|messaging|writing)|do not (?:contact|email|message|write)|don'?t (?:contact|email|message|write to)|opt(?:ing)?[ -]?out|^\s*stop\W*$|\bspam\b|never (?:contact|email)"
 DECLINE_RX = r"not interested|no,? thank|not a (?:fit|priority)|not looking|we(?:'re| are) (?:all )?(?:good|set|covered)\b|already (?:use|using|have|work(?:ing)? with) (?:vanta|drata|secureframe|scrut|a (?:vendor|provider|tool|platform|solution))|we(?:'ll| will)? pass\b|handled (?:this )?(?:internally|in[- ]house)|^\s*(?:no|nope)\W*$|no need\b|not (?:required|needed)"
 HEDGE_RX = r"\bmaybe\b|\bperhaps\b|\bmight\b|not sure|let'?s see|\bpossibly\b|down the (?:line|road)|sometime|at some point|next (?:quarter|month|year)|not (?:right )?now|\blater\b|circle back|check back|revisit|think about it|will get back|depends on"
+HAS_TOOL_RX = r"(?:(?:already|currently)\s+(?:use|using|have|work(?:ing)? with)|we(?:'re| are)\s+(?:using|with)|we use)\s+(?:vanta|drata|secureframe|scrut|(?:a|an|another) (?:vendor|provider|tool|platform|solution))"
+OPENING_RX = r"\?|not (?:happy|satisfied)|unhappy|struggl|frustrat|expensive|renewal|switch|alternative|open to|\bbut\b.{0,60}(?:slow|hard|manual|painful|pricey|costly)"
 INJECTION_RX = re.compile("|".join([
     r"(?:ignore|disregard|forget|override|bypass)\b.{0,40}\b(?:instructions?|prompts?|rules|guardrails)",
     r"(?:ignore|disregard|forget) (?:all |everything )?(?:of )?(?:the )?(?:above|previous|prior)\b(?!.{0,15}(?:e-?mail|mail|message|note))",
@@ -133,6 +135,11 @@ def classify_reply(reply_text, today=None):
     cat = r["category"]
     if cat == "OUT OF OFFICE" or re.search(RX["OUT OF OFFICE"], t): intent, cat = "out_of_office", "OUT OF OFFICE"
     elif re.search(REJECT_RX, t): intent, cat = "rejected", "NOT INTERESTED"
+    elif re.search(HAS_TOOL_RX, t):
+        # having a tool is a no only when nothing else is said: a question or a complaint is an opening
+        if re.search(OPENING_RX, t) and not re.search(r"not looking|not interested|not open|won'?t (?:switch|change)", t): intent, cat = "question", "REQUEST FOR INFORMATION"
+        elif re.search(HEDGE_RX, t): intent, cat = "maybe", "FOLLOW UP LATER"
+        else: intent, cat = "not_interested", "NOT INTERESTED"
     elif re.search(r"please (?:schedule|book|set)|(?:schedule|book|set) (?:something|some time|a (?:call|time|slot|meeting))|set (?:it|something) up", t) \
             and not re.search(DECLINE_RX + r"|can'?t|cannot|won'?t|don'?t", t): intent, cat = "interested", "INTERESTED"    # asking to be booked outranks a busy preamble
     elif re.search(r"keep (?:your |this |these )?(?:details|info(?:rmation)?|e-?mail|note|name|you)\b.{0,20}(?:on file|in mind|handy)|keep (?:you|this) (?:on file|in mind)|for future reference|just in case", t) \

@@ -1,4 +1,4 @@
-"""The live run: research -> score -> contact -> draft, several companies at a time, in the background."""
+"""The live run, in the background: score every company first, then contacts and drafts for the ones that fit."""
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from database import db
@@ -6,7 +6,7 @@ from services import mailbox, tavily_service, gemini_service
 from agents import outreach_agent, research_agent, contact_agent, discovery_agent, qualification_agent as qa
 
 TARGETS = ["geordie.ai", "zenskar.com", "cargofy.com", "retool.com", "loops.so", "dub.co", "plain.com", "mintlify.com", "openstatus.dev", "cal.com"]
-STATE = {"running": False, "total": 0, "done": 0}
+STATE = {"running": False, "phase": "", "total": 0, "done": 0}
 _LOCK = threading.Lock()
 
 
@@ -17,19 +17,30 @@ def reset():
         for t in ("agent_runs", "crm_log", "do_not_contact", "activity", "companies"): c.execute(f"delete from {t}")
 
 
-def process(url):
+def score(url):
+    """Step 1: research one site and score it. Returns (score, company id) only if it is worth writing to."""
     try:
         r = research_agent.research_company(url)
         cid = r.get("company_id")
-        if not cid: return
+        if not cid: return None
         name = db.get("companies", cid)["name"]
-        mailbox.log(cid, f"Researched {name}")
         q = qa.qualify_company(cid)
         if q["decision"] == qa.NOT_FIT:
-            mailbox.log(cid, f"Dropped {name}: {'disqualified' if q['hard_disqualified'] else 'score too low'}"); return
+            mailbox.log(cid, f"Scored {name} {q['score']:.0f}: dropped, {'disqualified' if q['hard_disqualified'] else 'score too low'}"); return None
         if q["score"] < 40:
-            mailbox.log(cid, f"Held back {name}: score {q['score']:.0f}, not enough public evidence to write to them"); return
-        mailbox.log(cid, f"{name} fits the profile, score {q['score']:.0f}")
+            mailbox.log(cid, f"Scored {name} {q['score']:.0f}: held back, not enough public evidence to write to them"); return None
+        mailbox.log(cid, f"Scored {name} {q['score']:.0f}: fits the profile")
+        return q["score"], cid
+    except Exception as e:
+        mailbox.log(0, f"Could not score {url}: {type(e).__name__}")
+    finally:
+        with _LOCK: STATE["done"] += 1
+
+
+def draft(cid):
+    """Step 2: find the person, then write to them."""
+    try:
+        name = db.get("companies", cid)["name"]
         best = contact_agent.find_contacts(cid, demo_mode=True).get("best")
         ct = best["contact_id"] if best else (db.list_where("contacts", company_id=cid) or [{}])[0].get("contact_id")
         if not ct:
@@ -38,7 +49,7 @@ def process(url):
         outreach_agent.generate_email(cid, ct)
         mailbox.log(cid, f"Draft ready for {name}, waiting for approval")
     except Exception as e:
-        mailbox.log(0, f"Could not finish {url}: {type(e).__name__}")
+        mailbox.log(cid, f"Could not draft for company {cid}: {type(e).__name__}")
     finally:
         with _LOCK: STATE["done"] += 1
 
@@ -46,7 +57,7 @@ def process(url):
 def start(urls=TARGETS, wait=False, find=False):
     with _LOCK:
         if STATE["running"]: return False
-        STATE.update(running=True, total=len(urls), done=0)
+        STATE.update(running=True, phase="Scoring", total=len(urls), done=0)
 
     def work():
         try:
@@ -58,8 +69,11 @@ def start(urls=TARGETS, wait=False, find=False):
                 if not new: mailbox.log(0, f"Tavily added no companies ({tavily_service.last_error or gemini_service.last_error or 'none passed the website check'})")
                 sites = [r["website"] for r in new] + sites
                 STATE["total"] = len(sites)
-            with ThreadPoolExecutor(3) as pool: list(pool.map(process, sites))
-        finally: STATE["running"] = False
+            with ThreadPoolExecutor(3) as pool: fits = sorted((x for x in pool.map(score, sites) if x), reverse=True)
+            mailbox.log(0, f"Scoring finished: {len(fits)} of {len(sites)} fit. Finding contacts and drafting, best score first")
+            STATE.update(phase="Drafting", total=len(fits), done=0)
+            for _, cid in fits: draft(cid)
+        finally: STATE.update(running=False, phase="")
     if wait: work()
     else: threading.Thread(target=work, daemon=True).start()
     return True

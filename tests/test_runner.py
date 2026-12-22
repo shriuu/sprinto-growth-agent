@@ -1,0 +1,19 @@
+"""The live run scores every company before it looks for anyone or writes anything."""
+import os, sys, tempfile
+os.environ["SPRINTO_DB_PATH"] = os.path.join(tempfile.mkdtemp(), "r.db")
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from database import db
+from services import runner
+db.init_db()
+ORDER = []
+SCORES = {"a": 50, "b": 80, "c": 10}
+runner.research_agent.research_company = lambda u: (ORDER.append("research"), {"company_id": db.insert("companies", name=u, website=f"https://{u}.io")})[1]
+runner.qa.qualify_company = lambda cid: (ORDER.append("score"), {"decision": runner.qa.FIT, "score": SCORES[db.get("companies", cid)["name"]], "hard_disqualified": False})[1]
+runner.contact_agent.find_contacts = lambda cid, demo_mode: (ORDER.append("contact " + db.get("companies", cid)["name"]), {})[1]
+runner.outreach_agent.generate_email = lambda cid, ct: ORDER.append("draft")
+runner.start(["a", "b", "c"], wait=True)
+first_contact = next(i for i, x in enumerate(ORDER) if x.startswith("contact"))
+assert ORDER[:first_contact].count("score") == 3, ORDER
+assert [x for x in ORDER if x.startswith("contact")] == ["contact b", "contact a"], ORDER
+assert not runner.STATE["running"] and runner.STATE["phase"] == ""
+print("ok all scored first, then contacts and drafts, best first")

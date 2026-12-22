@@ -24,6 +24,17 @@ text = " ".join(m.value for m in at.markdown)
 for title in ("ICP-fit companies", "Review and send", "Counters", "Conversations", "reading of the last reply", "Action log", "Meetings", "Disagreement score"):
     assert title in text, title
 print("ok live page shows all eight panels")
+assert any(e.label.startswith("All companies scored") for e in at.expander)
+conv = next(r for r in at.radio if r.key == "live_conv")
+assert len(conv.options) >= 3, conv.options
+from database import db as _db
+want = [c["company_id"] for c in _db.list_where("companies", order_by="qualification_score desc") if c["name"] in conv.options[-1]][0]
+conv.set_value(want).run(); assert not at.exception, at.exception
+assert at.session_state["company"] == want
+for page, key in (("Dashboard", "dash_pick"), ("Companies", "open"), ("Inbox", "conv"), ("Quality", "qual_pick")):
+    go(at, page)
+    assert next(s for s in at.selectbox if s.key == key).value == want, (page, key)
+print("ok the company chosen on the live page is selected on every screen")
 assert any(m.label == "Researched" and int(m.value) >= 3 for m in go(at, "Dashboard").metric)
 go(at, "Companies")
 [b for b in at.button if b.label == "Approve and send"][0].click().run()
