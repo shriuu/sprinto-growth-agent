@@ -239,11 +239,12 @@ def call_calendar():
     heads = "".join(f"<th>{d:%a %d %b}</th>" for d in days)
     links = {names.get(m["company_id"]): calendar_service.event_links(m)[0] for m in meetings if m["meeting_status"] == "CONFIRMED"}
     about = {names.get(m["company_id"]): E(call_about(m)).replace("\n", "&#10;") for m in meetings if m["meeting_status"] == "CONFIRMED"}
-    def cell(c, x):
+    def cell(c, x):          # a click opens the details; joining is a second, deliberate click
         if c != "booked": return E(x)
-        url, tip = links.get(x), about.get(x, "")
-        text = f"<a href='{E(url)}' target='_blank' title='{tip}' style='color:inherit'>{E(x)}</a>" if url else E(x)
-        return f"<span title='{tip}'>{text} &#9432;</span>"
+        url = links.get(x)
+        join = f"<br><a href='{E(url)}' target='_blank' style='display:inline-block;margin-top:8px;padding:6px 14px;border-radius:8px;background:#fff;color:#10302b;font-weight:700;text-decoration:none'>Join call</a>" if url else ""
+        return (f"<details><summary style='cursor:pointer'><b>{E(x)}</b> &#9432;</summary><div style='font-size:13px;font-weight:400;margin-top:6px'>"
+                f"{about.get(x, '').replace('&#10;', '<br>')}{join}</div></details>")
     body = "".join(f"<tr><td class='tm'>{t}</td>" + "".join(f"<td class='{c}'>{cell(c, x)}</td>" for c, x in cells) + "</tr>" for t, cells in slot_grid(days, now, meetings, busy, names))
     st.markdown(f"<p class='muted'>30-minute calls, IST{'' if real else ' · Google Calendar not connected'}</p>"
                 f"<table class='cal'><tr><th></th>{heads}</tr>{body}</table>", unsafe_allow_html=True)
