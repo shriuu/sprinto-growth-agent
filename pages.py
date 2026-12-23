@@ -82,14 +82,14 @@ def intent():
     pick = st.pills("Intent", ["All"] + present, default="All", format_func=lambda i: f"{i} ({len(rows) if i == 'All' else sum(r['Intent'] == i for r in rows)})", label_visibility="collapsed") or "All"
     shown = [r for r in rows if pick in ("All", r["Intent"])]
     if not shown: st.markdown("<p class='muted'>Nothing here yet.</p>", unsafe_allow_html=True); return
-    widths = [1.5, 1.1, 0.6, 1.3, 2.3, 2.3]
+    widths = [1.5, 1.6, 0.6, 1.3, 2.1, 2.1]
     for col, title in zip(st.columns(widths), ["Company", "", "Score", "Intent", "Their words", "Next step"]):
         col.markdown(f"<span class='muted'><b>{title}</b></span>", unsafe_allow_html=True)
     for r in shown:
         with st.container(border=True):
             name, button, score, intent_, words, ahead = st.columns(widths, vertical_alignment="center")
             name.markdown(f"<b>{E(r['Company'])}</b>", unsafe_allow_html=True)
-            if button.button("Draft mail", key=f"mail_{r['id']}", icon=":material/edit:", width="stretch"): compose_dialog(r["id"])
+            if button.button("Draft", key=f"mail_{r['id']}", icon=":material/edit:", width="stretch"): compose_dialog(r["id"])
             score.markdown(f"{r['Score']}")
             intent_.markdown(f"<span class='chip {L.CHIP.get(r['Intent'], 'n')}'>{E(r['Intent'])}</span>", unsafe_allow_html=True)
             words.markdown(f"<i>{E(r['Their words'])}</i>", unsafe_allow_html=True)
