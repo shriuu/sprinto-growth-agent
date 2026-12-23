@@ -212,6 +212,19 @@ def week_options(now, meetings):
     return out
 
 
+def call_about(m):
+    """What a booked call is for, for the person taking it: who, why, and what they said."""
+    co = db.get("companies", m["company_id"])
+    ct = db.get("contacts", m["contact_id"]) if m.get("contact_id") else None
+    said = [x["quote"] for x in db.list_where("mail_log", company_id=m["company_id"], direction="IN", order_by="mail_id") if x.get("quote")]
+    lines = [f"{co['name']}: Sprinto intro call, 30 minutes", f"{datetime.fromisoformat(m['start_time']):%a %d %b, %H:%M} IST",
+             "Purpose: compliance needs (SOC 2, ISO 27001) and how Sprinto helps"]
+    if ct and not ct["is_simulated"] and ct["name"]: lines.append(f"With: {ct['name']}, {ct['designation']}")
+    if co.get("qualification_score") is not None: lines.append(f"Fit score: {co['qualification_score']:.0f}")
+    if said: lines.append(f'They said: "{said[-1][:120]}"')
+    return "\n".join(lines)
+
+
 def call_calendar():
     now = datetime.now(IST)
     meetings = [m for m in db.list_where("meetings") if m["meeting_status"] in ("CONFIRMED", "PROPOSED")]
@@ -225,9 +238,12 @@ def call_calendar():
     names = {c["company_id"]: c["name"] for c in db.list_where("companies")}
     heads = "".join(f"<th>{d:%a %d %b}</th>" for d in days)
     links = {names.get(m["company_id"]): calendar_service.event_links(m)[0] for m in meetings if m["meeting_status"] == "CONFIRMED"}
+    about = {names.get(m["company_id"]): E(call_about(m)).replace("\n", "&#10;") for m in meetings if m["meeting_status"] == "CONFIRMED"}
     def cell(c, x):
-        url = links.get(x) if c == "booked" else None
-        return f"<a href='{E(url)}' target='_blank' style='color:inherit'>{E(x)}</a>" if url else E(x)
+        if c != "booked": return E(x)
+        url, tip = links.get(x), about.get(x, "")
+        text = f"<a href='{E(url)}' target='_blank' title='{tip}' style='color:inherit'>{E(x)}</a>" if url else E(x)
+        return f"<span title='{tip}'>{text} &#9432;</span>"
     body = "".join(f"<tr><td class='tm'>{t}</td>" + "".join(f"<td class='{c}'>{cell(c, x)}</td>" for c, x in cells) + "</tr>" for t, cells in slot_grid(days, now, meetings, busy, names))
     st.markdown(f"<p class='muted'>30-minute calls, IST{'' if real else ' · Google Calendar not connected'}</p>"
                 f"<table class='cal'><tr><th></th>{heads}</tr>{body}</table>", unsafe_allow_html=True)

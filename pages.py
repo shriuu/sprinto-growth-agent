@@ -110,6 +110,7 @@ def calendar():
         meet, event = calendar_service.event_links(m)
         links = "".join(f" · [{label}]({url})" for label, url in (("Join Meet", meet), ("Open in Calendar", event)) if url)
         a.markdown(f"**{E(co['name'])}** · {datetime.fromisoformat(m['start_time']):%A %d %B, %H:%M} IST{links}")
+        with a.popover("What it's for", icon=":material/info:"): st.text(L.call_about(m))
         if b.button("New time", key=f"mv{m['meeting_id']}", width="stretch"): _change(co, m, move=True)
         if c.button("Cancel", key=f"cx{m['meeting_id']}", width="stretch"): _change(co, m, move=False)
 

@@ -66,6 +66,10 @@ def cancel_event(event_id):
     except Exception: return False
 
 
+# goes in the invite, so the prospect reads it too: purpose and agenda only, nothing internal
+AGENDA = ("30-minute intro call about SOC 2, ISO 27001 and similar compliance work.\n\n"
+          "Agenda:\n1. Where you are today\n2. What your customers are asking for\n3. How Sprinto helps\n4. Next steps")
+
 _LINKS = {}          # event id -> (Meet link, calendar link), asked once
 
 
@@ -92,7 +96,7 @@ def create_event(summary, start, end, attendee=None):
     _BUSY.clear()
     if mode() == "GOOGLE_CALENDAR":
         try:
-            body = {"summary": summary, "start": {"dateTime": start.isoformat(), "timeZone": config.MEETING_TZ},
+            body = {"summary": summary, "description": AGENDA, "start": {"dateTime": start.isoformat(), "timeZone": config.MEETING_TZ},
                     "end": {"dateTime": end.isoformat(), "timeZone": config.MEETING_TZ}}
             if _oauth_ok():
                 body["conferenceData"] = {"createRequest": {"requestId": f"sprinto-{int(start.timestamp())}", "conferenceSolutionKey": {"type": "hangoutsMeet"}}}
