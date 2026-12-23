@@ -86,10 +86,11 @@ _b2, _s2 = pipeline_view.proof("cloud_native_stack", [{"status": "FOUND", "param
 assert _s2 == "single source" and "<b>AWS" not in _b2
 print("ok evidence is shown as found, and escaped")
 
-# Draft a mail from Replies: nothing leaves without Send, and a blank one cannot be sent
+# Draft mail sits beside each company on Replies: nothing leaves without Send, and a blank one is refused
 go(at, "Intent")
-assert any(s.key == "mail_company" for s in at.selectbox)
-assert next(b for b in at.button if b.key == "mail_send").disabled
+_row = next(b for b in at.button if (b.key or "").startswith("mail_"))
+_row.click().run()
+assert not at.exception and any(b.key == "mail_send" for b in at.button)
 from services import compose
 assert compose.send(db.list_where("companies")[0]["company_id"], "Hi", "  ")[0] is False
 print("ok a mail can be drafted from Replies")
@@ -108,3 +109,10 @@ assert not at.exception and not any(r.key == "live_conv" for r in at.radio)
 next(t for t in at.text_input if t.key == "conv_search").set_value("").run()
 assert any(r.key == "live_conv" for r in at.radio)
 print("ok conversations can be searched by company")
+
+# the pipeline picker can be searched
+go(at, "Companies")
+_name = db.list_where("companies", order_by="company_id desc")[0]["name"]
+next(t for t in at.text_input if t.key == "pipe_search").set_value(_name).run()
+assert not at.exception and all(_name.lower() in o.lower() for o in next(s for s in at.selectbox if s.key == "open").options)
+print("ok the pipeline company picker can be searched")

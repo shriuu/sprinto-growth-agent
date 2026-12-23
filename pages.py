@@ -46,31 +46,28 @@ def scoring(ids):
     st.markdown(f"<table class='t'><tr><th>Company</th>{heads}<th>Total<br>/100</th><th>Evidence<br>confidence</th></tr>{body}</table>", unsafe_allow_html=True)
 
 
-def compose_box():
-    """Draft a mail to any company, edit it, send it."""
-    cos = {c["company_id"]: c["name"] for c in db.list_where("companies", order_by="qualification_score desc")}
-    if not cos: return
-    with st.expander("Draft a mail", icon=":material/edit:"):
-        cid = st.selectbox("To company", list(cos), format_func=cos.get, key="mail_company")
-        subject_key, body_key = f"mail_subject_{cid}", f"mail_body_{cid}"
-        st.session_state.setdefault(subject_key, compose.subject_for(cid))
-        st.session_state.setdefault(body_key, "")
-        if st.button("Write draft", key="mail_write"):
-            text = compose.draft(cid)
-            if text: st.session_state[body_key] = text
-            else: st.warning("No model available. Write it yourself below.")
-        st.text_input("Subject", key=subject_key)
-        st.text_area("Message", key=body_key, height=220)
-        st.markdown(f"<span class='muted'>Goes to {E(mailbox.RECIPIENT)}</span>", unsafe_allow_html=True)
-        if st.button("Send", type="primary", key="mail_send", disabled=not st.session_state[body_key].strip()):
-            ok, msg = compose.send(cid, st.session_state[subject_key], st.session_state[body_key])
-            (st.success if ok else st.error)(msg)
+@st.dialog("Draft a mail", width="large")
+def compose_dialog(cid):
+    """A mail to one company: draft it, edit it, send it."""
+    st.markdown(f"**{E(db.get('companies', cid)['name'])}**")
+    subject_key, body_key = f"mail_subject_{cid}", f"mail_body_{cid}"
+    st.session_state.setdefault(subject_key, compose.subject_for(cid))
+    st.session_state.setdefault(body_key, "")
+    if st.button("Write draft", key="mail_write"):
+        text = compose.draft(cid)
+        if text: st.session_state[body_key] = text
+        else: st.warning("No model available. Write it yourself below.")
+    st.text_input("Subject", key=subject_key)
+    st.text_area("Message", key=body_key, height=220)
+    st.markdown(f"<span class='muted'>Goes to {E(mailbox.RECIPIENT)}</span>", unsafe_allow_html=True)
+    if st.button("Send", type="primary", key="mail_send"):
+        ok, msg = compose.send(cid, st.session_state[subject_key], st.session_state[body_key])
+        (st.success if ok else st.error)(msg)
 
 
 def intent():
     st.markdown(L.CSS, unsafe_allow_html=True)
     st.title("Replies")
-    compose_box()
     rows = intent_rows()
     fit = {c["company_id"] for c in L.fit_companies()}
     fits = [r["Score"] for r in rows if r["id"] in fit]
@@ -85,9 +82,18 @@ def intent():
     pick = st.pills("Intent", ["All"] + present, default="All", format_func=lambda i: f"{i} ({len(rows) if i == 'All' else sum(r['Intent'] == i for r in rows)})", label_visibility="collapsed") or "All"
     shown = [r for r in rows if pick in ("All", r["Intent"])]
     if not shown: st.markdown("<p class='muted'>Nothing here yet.</p>", unsafe_allow_html=True); return
-    body = "".join(f"<tr><td><b>{E(r['Company'])}</b></td><td>{r['Score']}</td><td><span class='chip {L.CHIP.get(r['Intent'], 'n')}'>{E(r['Intent'])}</span></td>"
-                   f"<td><i>{E(r['Their words'])}</i></td><td>{E(r['Next step'])}</td></tr>" for r in shown)
-    st.markdown(f"<table class='t'><tr><th>Company</th><th>Score</th><th>Intent</th><th>Their words</th><th>Next step</th></tr>{body}</table>", unsafe_allow_html=True)
+    widths = [1.5, 1.1, 0.6, 1.3, 2.3, 2.3]
+    for col, title in zip(st.columns(widths), ["Company", "", "Score", "Intent", "Their words", "Next step"]):
+        col.markdown(f"<span class='muted'><b>{title}</b></span>", unsafe_allow_html=True)
+    for r in shown:
+        with st.container(border=True):
+            name, button, score, intent_, words, ahead = st.columns(widths, vertical_alignment="center")
+            name.markdown(f"<b>{E(r['Company'])}</b>", unsafe_allow_html=True)
+            if button.button("Draft mail", key=f"mail_{r['id']}", icon=":material/edit:", width="stretch"): compose_dialog(r["id"])
+            score.markdown(f"{r['Score']}")
+            intent_.markdown(f"<span class='chip {L.CHIP.get(r['Intent'], 'n')}'>{E(r['Intent'])}</span>", unsafe_allow_html=True)
+            words.markdown(f"<i>{E(r['Their words'])}</i>", unsafe_allow_html=True)
+            ahead.markdown(E(r["Next step"]), unsafe_allow_html=True)
 
 
 def calendar():

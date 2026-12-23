@@ -158,6 +158,11 @@ def companies():
     st.subheader("One company, step by step")
     ids, names = [r["id"] for r in rows], {r["id"]: f"{r['Company']}  ·  {r['Score']}  ·  {r['Fit']}" for r in rows}
     if "open_next" in st.session_state: st.session_state["company"] = st.session_state.pop("open_next")
+    find = st.text_input("Search company", key="pipe_search", placeholder="Search company", label_visibility="collapsed", icon=":material/search:").strip().lower()
+    if find:
+        match = [r["id"] for r in rows if find in r["Company"].lower()]
+        if match: ids = match
+        else: st.markdown("<p class='muted'>No company matches.</p>", unsafe_allow_html=True)
     cid = st.selectbox("Company", ids, format_func=names.get, **selection.bind("open", ids))
     co = db.get("companies", cid)
     row = next(r for r in rows if r["id"] == cid)
