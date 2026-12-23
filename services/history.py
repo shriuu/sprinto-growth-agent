@@ -1,0 +1,90 @@
+"""Earlier conversations, read back from the agent's own Gmail. The app's database is wiped by a restart or a new run; the mail is not."""
+import email, imaplib, re
+from datetime import datetime, timedelta, timezone
+from email.header import decode_header, make_header
+from email.utils import parsedate_to_datetime
+from services import mailbox as M
+from utils import config
+
+SCORE = "X-Sprinto-Disagreement"
+
+
+def threads(messages):
+    """Group mail into conversations by what answers what. Only conversations the agent started or answered are kept."""
+    root = {}
+
+    def find(i):
+        while root.setdefault(i, i) != i: i = root[i]
+        return i
+
+    for m in messages:
+        mine = str(m.get("Message-ID", "")).strip()
+        for ref in f"{m.get('In-Reply-To', '')} {m.get('References', '')}".split(): root[find(mine)] = find(ref)
+    groups, seen = {}, set()
+    for m in messages:
+        mid = str(m.get("Message-ID", "")).strip()
+        if mid and mid not in seen: seen.add(mid); groups.setdefault(find(mid), []).append(m)
+    out = []
+    for group in groups.values():
+        if not any(m.get(M.MARK) for m in group): continue                  # somebody else's mail: never shown
+        group.sort(key=lambda m: parsedate_to_datetime(m["Date"]))
+        first = group[0]
+        subject = str(make_header(decode_header(first.get("Subject", ""))))
+        score = next((str(m[SCORE]) for m in group if m.get(SCORE)), None)
+        out.append({"ids": {str(m.get("Message-ID", "")).strip() for m in group}, "subject": M.TAG_RX.sub("", re.sub(r"^(re:\s*)+", "", subject, flags=re.I)).strip(), "when": parsedate_to_datetime(first["Date"]),
+                    "score": score, "replies": sum(not m.get(M.MARK) for m in group),
+                    "messages": [("Agent" if m.get(M.MARK) else "Prospect", parsedate_to_datetime(m["Date"]), M.strip_quoted(M._text_of(m))) for m in group]})
+    return sorted(out, key=lambda t: t["when"], reverse=True)
+
+
+def company_of(conv, names):
+    """Which company a conversation is about: the first known name in its subject, else in its first email."""
+    for text in (conv["subject"], conv["messages"][0][2]):
+        hits = [(m.start(), n) for n in names for m in [re.search(rf"\b{re.escape(n)}\b", text, re.I)] if m]
+        if hits: return min(hits)[1]
+    return conv["subject"]
+
+
+def by_company(convs, names):
+    """One entry per company, all its emails in time order, so nothing is listed twice."""
+    groups = {}
+    for c in convs: groups.setdefault(company_of(c, names).lower(), (company_of(c, names), []))[1].append(c)
+    out = []
+    for name, group in groups.values():
+        messages = sorted((x for c in group for x in c["messages"]), key=lambda x: x[1])
+        scores = [c["score"] for c in sorted(group, key=lambda c: c["when"]) if c["score"] is not None]
+        out.append({"company": name, "when": messages[-1][1], "messages": messages, "replies": sum(c["replies"] for c in group),
+                    "score": scores[-1] if scores else None})
+    return sorted(out, key=lambda c: c["when"], reverse=True)
+
+
+def not_shown(convs, shown):
+    """Conversations already on screen in this run are not listed a second time."""
+    return [c for c in convs if not c["ids"] & set(shown)]
+
+
+def known_names():
+    from database import db
+    from services import runner
+    stems = {u.split(".")[0].capitalize() for u in runner.TARGETS} - {"Cal", "Plain", "Loops", "Dub"}      # also ordinary words
+    return sorted(stems | {c["name"] for c in db.list_where("companies") if c["name"]} | {"openstatus"}, key=len, reverse=True)
+
+
+def load(shown=frozenset(), days=3):
+    """(conversations, problem). Read-only: nothing in the mailbox is changed."""
+    if not M.configured(): return [], "Gmail is not connected"
+    try:
+        box = imaplib.IMAP4_SSL("imap.gmail.com", 993, timeout=60)
+        try:
+            box.login(config.GMAIL_ADDRESS, config.GMAIL_APP_PASSWORD)
+            box.select('"[Gmail]/All Mail"', readonly=True)
+            since = (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%d-%b-%Y")
+            ids = box.search(None, f'(SINCE {since} SUBJECT "[SG-")')[1][0].split()[-200:]
+            data = box.fetch(b",".join(ids), "(BODY.PEEK[])")[1] if ids else []       # one request for all of them
+        finally:
+            try: box.logout()
+            except Exception: pass
+        found = threads([email.message_from_bytes(p[1]) for p in data if isinstance(p, tuple)])
+        return by_company(not_shown(found, shown), known_names()), None
+    except Exception as e:
+        return [], f"Could not read the mailbox: {type(e).__name__}"

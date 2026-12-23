@@ -52,6 +52,8 @@ def send(company_id, subject, body, email_id=None, reply_to_id=None, ics=None, k
     m["From"], m["To"], m["Subject"] = config.GMAIL_ADDRESS, RECIPIENT, subject
     m["Message-ID"] = mid = make_msgid(domain="sprinto-agent.local")
     m[MARK] = "1"
+    scored = db.list_where("corrections", email_id=email_id) if email_id else []
+    if scored: m["X-Sprinto-Disagreement"] = f"{(scored[0]['disagreement'] or 0) / 100:.2f}"      # survives a restart, with the email
     if reply_to_id: m["In-Reply-To"], m["References"] = reply_to_id, reply_to_id
     m.set_content(body)
     if ics:   # a text/calendar "REQUEST" alternative is what makes Gmail show a real invite and add it to the recipient's calendar

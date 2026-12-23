@@ -10,7 +10,7 @@ from utils import config
 import selection
 from database import db
 from services.nextstep import next_step
-from services import mailbox, runner, tavily_service, calendar_service
+from services import mailbox, runner, tavily_service, calendar_service, history
 from agents import outreach_agent, qualification_agent as qa
 
 IST = ZoneInfo(config.MEETING_TZ)
@@ -108,8 +108,7 @@ def journey_state():
 @st.fragment(run_every=2)
 def headline():
     n, total = len(fit_companies()), len(db.list_where("companies"))
-    st.markdown(f"<div class='hero'><span class='hl'>{n}</span> {'company' if n == 1 else 'companies'} with a reason to hear from Sprinto.</div>"
-                f"<div class='lede'>Picked from {total} researched.</div>", unsafe_allow_html=True)
+    st.markdown(f"<div class='hero'>List of companies</div><div class='lede'>{n} fit, picked from {total} researched.</div>", unsafe_allow_html=True)
     steps, now, todo = journey_state()
     st.markdown("<div class='journey'>" + "".join(f"<div class='{'now' if i == now else 'done' if i < now else ''}'><b>{i + 1}. {a}</b>{b}</div>" for i, (a, b) in enumerate(steps))
                 + f"</div><div class='next'><b>Next:</b> {E(todo)}</div>", unsafe_allow_html=True)
@@ -230,7 +229,6 @@ def review_panel():
             if ok and nxt: st.session_state["live_next"] = nxt[0]
             st.rerun()
     except outreach_agent.RuleViolation as ex: st.error(str(ex))
-    st.markdown("<p class='muted'>Nothing is sent until a person clicks Send.</p>", unsafe_allow_html=True)
 
 
 def _mail(cid=None):
@@ -343,6 +341,30 @@ def bottom():
         st.markdown("<p class='muted'>0 = sent as written, 1 = rejected. See each change on the Disagreement tab.</p>", unsafe_allow_html=True)
 
 
+@st.cache_data(ttl=120, show_spinner="Reading your Gmail")
+def _history(shown):
+    return history.load(shown)
+
+
+def earlier():
+    """Conversations from before this run, straight from the mailbox."""
+    st.markdown("<div class='step'>Earlier conversations</div>", unsafe_allow_html=True)
+    if not st.toggle("Show emails from the last three days", key="show_history"): return
+    convs, problem = _history(tuple(sorted(m["msg_id"] for m in db.list_where("mail_log") if m["msg_id"])))
+    if problem: st.warning(problem); return
+    if not convs: st.markdown("<p class='muted'>No earlier emails found.</p>", unsafe_allow_html=True); return
+    when = lambda d: d.astimezone(IST).strftime("%d %b, %H:%M")
+    body = "".join(f"<tr><td><b>{E(c['company'])}</b></td><td>{when(c['when'])}</td><td>{len(c['messages'])}</td><td>{c['replies']}</td>"
+                   f"<td>{c['score'] or 'not recorded'}</td></tr>" for c in convs)
+    with st.container(height=320, border=True):
+        st.markdown(f"<table class='t'><tr><th>Company</th><th>Last email (IST)</th><th>Emails</th><th>Replies</th><th>Disagreement</th></tr>{body}</table>", unsafe_allow_html=True)
+    i = st.selectbox("Open a company", range(len(convs)), format_func=lambda i: convs[i]["company"])
+    with st.container(height=420, border=True):
+        for who, at, text in convs[i]["messages"]:
+            out = who == "Agent"
+            st.markdown(f"<div class='msg {'out' if out else 'in'}'><small><span>{'Agent to prospect' if out else 'Prospect to agent'}</span><span>{when(at)}</span></small>{safe(text)}</div>", unsafe_allow_html=True)
+
+
 def render():
     st.markdown(CSS, unsafe_allow_html=True)
     if "live_next" in st.session_state: st.session_state["company"] = st.session_state.pop("live_next")
@@ -365,3 +387,4 @@ def render():
     with st.container(border=True, key="card_counters"): counters()
     conversations()
     bottom()
+    earlier()

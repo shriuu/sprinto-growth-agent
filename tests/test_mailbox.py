@@ -66,4 +66,18 @@ assert M.poll_once() == 1, "an automated, untagged reply from the judge is still
 db.insert("mail_log", msg_id="<pad>", direction="OUT", status="SENT")
 for i in range(M.MAX_SENDS_PER_HOUR): db.insert("mail_log", msg_id=f"<p{i}>", direction="OUT", status="SENT")
 assert not M.send(cid, "x", "y")[0]
+from services import history
+a = inbound("me@example.com", f"Hello [SG-{cid}]", "First email", "<h1>", mark=True); a["Date"] = "Tue, 22 Dec 2026 10:00:00 +0530"; a[history.SCORE] = "0.04"
+b = inbound("them@x.com", f"Re: Hello [SG-{cid}]", "Sure\n\nOn Tue, A <a@b.com> wrote:\n> First email", "<h2>"); b["Date"] = "Tue, 22 Dec 2026 10:05:00 +0530"; b["In-Reply-To"] = "<h1>"
+other = inbound("friend@x.com", "private [SG-1]", "not ours", "<h3>"); other["Date"] = "Tue, 22 Dec 2026 11:00:00 +0530"
+got = history.threads([b, other, a])
+assert len(got) == 1 and got[0]["score"] == "0.04" and got[0]["replies"] == 1 and got[0]["subject"] == "Hello", got
+assert [(w, t) for w, _, t in got[0]["messages"]] == [("Agent", "First email"), ("Prospect", "Sure")]
+assert OUT[0]["X-Sprinto-Disagreement"] == "0.00"
+c = inbound("me@example.com", f"Hello again [SG-{cid}]", "For Alpha, again", "<h4>", mark=True); c["Date"] = "Wed, 23 Dec 2026 10:00:00 +0530"
+a2 = history.threads([a, b]); a2[0]["subject"] = "Alpha: hello"
+merged = history.by_company(a2 + history.threads([c]), ["Alpha"])
+assert len(merged) == 1 and len(merged[0]["messages"]) == 3 and merged[0]["score"] == "0.04", merged
+assert history.not_shown(got, ["<h2>"]) == [] and history.not_shown(got, ["<zz>"]) == got
+print("ok earlier conversations are read back, other mail is left out, one entry per company, nothing listed twice")
 print("MAILBOX CHECKS PASSED")
