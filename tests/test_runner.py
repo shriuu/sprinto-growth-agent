@@ -7,7 +7,7 @@ from services import runner
 db.init_db()
 ORDER = []
 SCORES = {"a": 50, "b": 80, "c": 10}
-runner.research_agent.research_company = lambda u: (ORDER.append("research"), {"company_id": db.insert("companies", name=u, website=f"https://{u}.io")})[1]
+runner.research_agent.research_company = lambda u, **kw: (ORDER.append("research"), {"company_id": db.insert("companies", name=u, website=f"https://{u}.io")})[1]
 runner.qa.qualify_company = lambda cid: (ORDER.append("score"), {"decision": runner.qa.FIT, "score": SCORES[db.get("companies", cid)["name"]], "hard_disqualified": False})[1]
 runner.contact_agent.find_contacts = lambda cid, demo_mode: (ORDER.append("contact " + db.get("companies", cid)["name"]), {})[1]
 runner.outreach_agent.generate_email = lambda cid, ct: ORDER.append("draft")
@@ -16,10 +16,12 @@ first_contact = next(i for i, x in enumerate(ORDER) if x.startswith("contact"))
 assert ORDER[:first_contact].count("score") == 3, ORDER
 assert [x for x in ORDER if x.startswith("contact")] == ["contact b", "contact a"], ORDER
 assert not runner.STATE["running"] and runner.STATE["phase"] == ""
-print("ok all scored first, then contacts and drafts, best first")
+said = [r["text"] for r in db.list_where("activity")]
+assert "Reading a" in said and "Looking up a decision-maker at b" in said and "Writing the email for b" in said, said
+print("ok all scored first, then contacts and drafts, best first, each step logged")
 
 ran = []
-runner.research_agent.research_company = lambda u: ran.append(u)
+runner.research_agent.research_company = lambda u, **kw: ran.append(u)
 runner.start(["", "   "], wait=True)
 assert sorted(ran) == sorted(runner.TARGETS), ran
 print("ok an empty list falls back to the normal websites")

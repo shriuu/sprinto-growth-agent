@@ -52,6 +52,8 @@ def send(company_id, subject, body, email_id=None, reply_to_id=None, ics=None, k
     m["From"], m["To"], m["Subject"] = config.GMAIL_ADDRESS, RECIPIENT, subject
     m["Message-ID"] = mid = make_msgid(domain="sprinto-agent.local")
     m[MARK] = "1"
+    started = db.query("select min(created_at) as at from companies")[0]["at"]       # a new run clears the companies, so the oldest one dates the run
+    if started: m["X-Sprinto-Run"] = started
     scored = db.list_where("corrections", email_id=email_id) if email_id else []
     if scored: m["X-Sprinto-Disagreement"] = f"{(scored[0]['disagreement'] or 0) / 100:.2f}"      # survives a restart, with the email
     if reply_to_id: m["In-Reply-To"], m["References"] = reply_to_id, reply_to_id
@@ -245,39 +247,58 @@ def _candidate(m):
     return mid, cid, at
 
 
-def _download(box, ids):
-    """Headers of everything in one request, then the full text of only what still needs an answer. Downloading every
-    old message on every check took minutes."""
-    if not ids: return []
-    heads = box.fetch(b",".join(ids), "(BODY.PEEK[HEADER])")[1]
-    wanted = [part[0].split()[0] for part in heads if isinstance(part, tuple) and _candidate(email.message_from_bytes(part[1]))]
-    return [email.message_from_bytes(box.fetch(i, "(BODY.PEEK[])")[1][0][1]) for i in wanted]
+_SKIP = set()          # (folder, uid) already looked at and needing nothing: never downloaded again
+_BOX = {}              # one logged-in connection, reused: logging in and choosing a folder on every check cost seconds
+SPAM_EVERY = 8
 
 
-_FOLDERS = []
+def _download(box, uids, folder="INBOX"):
+    """The new messages only, all in one request. Whatever needs no answer is remembered and left alone."""
+    uids = [u for u in uids if (folder, u) not in _SKIP]
+    if not uids: return []
+    out = []
+    for part in box.uid("fetch", b",".join(uids), "(BODY.PEEK[])")[1]:
+        if not isinstance(part, tuple): continue
+        m = email.message_from_bytes(part[1])
+        uid = re.search(rb"UID (\d+)", part[0])
+        if _candidate(m): out.append(m)
+        elif uid: _SKIP.add((folder, uid[1]))
+    return out
+
+
+def _connect():
+    box = imaplib.IMAP4_SSL("imap.gmail.com", 993, timeout=30)
+    box.login(config.GMAIL_ADDRESS, config.GMAIL_APP_PASSWORD)
+    folders = [f.decode() for f in box.list()[1]]
+    spam = next((f.split(' "/" ')[-1] for f in folders if "\\Junk" in f), None)
+    box.select("INBOX", readonly=True)
+    _BOX.update(box=box, spam=spam, checks=0)
+    return box
+
+
+def _look(box, folder):
+    since = (datetime.now(timezone.utc) - timedelta(days=2)).strftime("%d-%b-%Y")
+    query = 'SUBJECT "[SG-"'                             # one search for our threads and the judge's addresses together
+    for d in sorted(JUDGE_DOMAINS): query = f'OR {query} FROM "{d}"'
+    ids = box.uid("search", None, f"(SINCE {since} {query})")[1][0].split()
+    return _download(box, ids[-60:], folder)
 
 
 def _fetch_tagged():
-    """Candidate replies: our tagged threads, plus anything from the judge's address, including what landed in Spam."""
-    box = imaplib.IMAP4_SSL("imap.gmail.com", 993, timeout=30)
+    """Candidate replies. Usually a single command on the open inbox; Spam is looked at every few checks."""
     try:
-        box.login(config.GMAIL_ADDRESS, config.GMAIL_APP_PASSWORD)
-        if not _FOLDERS:                                    # asked once: every Gmail command can cost seconds
-            folders = [f.decode() for f in box.list()[1]]
-            pick = lambda flag, default: next((f.split(' "/" ')[-1] for f in folders if flag in f), default)
-            _FOLDERS.extend([pick("\\All", "INBOX"), pick("\\Junk", None)])
-        since = (datetime.now(timezone.utc) - timedelta(days=2)).strftime("%d-%b-%Y")
-        out = []
-        query = 'SUBJECT "[SG-"'                             # one search for our threads and the judge's addresses together
-        for d in sorted(JUDGE_DOMAINS): query = f'OR {query} FROM "{d}"'
-        for folder in _FOLDERS:
-            if not folder or box.select(folder, readonly=True)[0] != "OK": continue
-            ids = box.search(None, f"(SINCE {since} {query})")[1][0].split()
-            out += _download(box, sorted(ids, key=int)[-60:])
+        box = _BOX.get("box") or _connect()
+        out = _look(box, "INBOX")
+        _BOX["checks"] += 1
+        if _BOX["spam"] and _BOX["checks"] % SPAM_EVERY == 1 and box.select(_BOX["spam"], readonly=True)[0] == "OK":
+            out += _look(box, "SPAM")
+            box.select("INBOX", readonly=True)
         return out
-    finally:
-        try: box.logout()
+    except Exception:
+        old = _BOX.pop("box", None)                      # a dropped connection is simply opened again next time
+        try: old and old.logout()
         except Exception: pass
+        raise
 
 
 def _thread_of(m, from_judge):
@@ -311,7 +332,7 @@ def poll_once():
     return n
 
 
-def start_poller(every=4):
+def start_poller(every=1):
     """Background thread: the agent answers even when nobody is clicking."""
     def loop():
         while True:

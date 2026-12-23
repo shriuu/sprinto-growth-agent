@@ -23,7 +23,9 @@ def reset():
 def score(url):
     """Step 1: research one site and score it. Returns (score, company id) only if it is worth writing to."""
     try:
-        r = research_agent.research_company(url)
+        site = url.split("//")[-1].strip("/")
+        mailbox.log(0, f"Reading {site}")
+        r = research_agent.research_company(url, on_page=lambda page, ok, error: mailbox.log(0, f"{site}: read the {page} page") if ok else None)
         cid = r.get("company_id")
         if not cid: return None
         name = db.get("companies", cid)["name"]
@@ -44,11 +46,13 @@ def draft(cid):
     """Step 2: find the person, then write to them."""
     try:
         name = db.get("companies", cid)["name"]
+        mailbox.log(cid, f"Looking up a decision-maker at {name}")
         best = contact_agent.find_contacts(cid, demo_mode=True).get("best")
         ct = best["contact_id"] if best else (db.list_where("contacts", company_id=cid) or [{}])[0].get("contact_id")
         if not ct:
             ct = db.insert("contacts", company_id=cid, name="[SIMULATED] Demo Contact", designation="Head of Security (simulated)",
                            email=mailbox.RECIPIENT, role_rank=1, is_simulated=1)
+        mailbox.log(cid, f"Writing the email for {name}")
         outreach_agent.generate_email(cid, ct)
         mailbox.log(cid, f"Draft ready for {name}, waiting for approval")
     except Exception as e:
@@ -64,11 +68,12 @@ def start(urls=TARGETS, wait=False, find=False):
         STATE.update(running=True, phase="Scoring", total=len(urls), done=0, found=[])
 
     def work():
+        note = lambda text: mailbox.log(0, text)
         try:
             sites = list(urls)
             if find and tavily_service.available():
                 mailbox.log(0, "Searching Tavily for recently funded software companies")
-                new = discovery_agent.discover_with_tavily(skip=sites)
+                new = discovery_agent.discover_with_tavily(skip=sites, note=note)
                 for r in new: mailbox.log(0, f"Tavily found {r['name']}: {r['headline']}")
                 if not new: mailbox.log(0, f"Tavily added no companies ({tavily_service.last_error or gemini_service.last_error or 'none passed the website check'})")
                 STATE["found"] = [r["website"] for r in new]
@@ -78,7 +83,7 @@ def start(urls=TARGETS, wait=False, find=False):
             with ThreadPoolExecutor(3) as pool: fits = [x for x in pool.map(score, sites) if x]
             if len(fits) < MIN_FITS and not find and tavily_service.available():     # look further, never lower the bar
                 mailbox.log(0, f"Only {len(fits)} fit so far; searching Tavily for more")
-                more = [r["website"] for r in discovery_agent.discover_with_tavily(skip=sites)]
+                more = [r["website"] for r in discovery_agent.discover_with_tavily(skip=sites, note=note)]
                 STATE["found"] = STATE["found"] + more
                 sites += more; STATE["total"] += len(more)
                 with ThreadPoolExecutor(3) as pool: fits += [x for x in pool.map(score, more) if x]

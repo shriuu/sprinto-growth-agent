@@ -34,21 +34,22 @@ r = M.handle_reply(cid, "I am out of office until 5 January.", msg_id="<r5>", no
 assert all(m["To"] == M.RECIPIENT and m[M.MARK] for m in OUT)
 
 
-class Box:
-    """A mailbox with 50 old messages and one new reply: only the new one may be downloaded in full."""
-    bodies = 0
-    def __init__(self):
-        self.mail = {str(i).encode(): inbound("info@dayoneconsulting.in", "Re: old [SG-999]", "x" * 1000, f"<old{i}>") for i in range(1, 51)}
-        self.mail[b"51"] = inbound("info@dayoneconsulting.in", f"Re: hi [SG-{cid}]", "new", "<fresh>")
-    def fetch(self, ids, what):
-        if "HEADER" not in what: self.bodies += 1
-        return "OK", [(i + b" (BODY[] {1}", self.mail[i].as_bytes()) for i in ids.split(b",")]
-
-
 def inbound(frm, subject, body, mid, mark=False):
     m = EmailMessage(); m["From"], m["Subject"], m["Message-ID"] = frm, subject, mid
     if mark: m[M.MARK] = "1"
     m.set_content(body); return m
+
+
+class Box:
+    """A mailbox with 50 old messages and one new reply: it is read in one request, and old mail only once."""
+    def __init__(self):
+        old = {str(i).encode(): inbound("x@y.com", "newsletter", "hi", f"<old{i}>") for i in range(50)}
+        self.mail = {**old, b"99": inbound("info@dayoneconsulting.in", f"Re: hi [SG-{cid}]", "Tell me more", "<fresh>")}
+        self.asked = []
+    def uid(self, command, ids, what):
+        wanted = ids.split(b",")
+        self.asked.append(len(wanted))
+        return "OK", [(b"1 (UID " + i + b" BODY[]", self.mail[i].as_bytes()) for i in wanted]
 
 
 M._fetch_tagged = lambda: [inbound("info@dayoneconsulting.in", f"Re: hi [SG-{cid}]", "Not interested, thanks.\n\nOn Tue, someone wrote:\n> interested call", "<in1>"),
@@ -56,7 +57,8 @@ M._fetch_tagged = lambda: [inbound("info@dayoneconsulting.in", f"Re: hi [SG-{cid
                            inbound("me@example.com", f"hi [SG-{cid}]", "Interested", "<in3>", mark=True),
                            inbound("info@dayoneconsulting.in", "Re: hi [SG-999]", "Interested", "<in4>")]
 box = Box(); got = M._download(box, list(box.mail))
-assert [m["Message-ID"] for m in got] == ["<fresh>"] and box.bodies == 1, (box.bodies, len(got))
+assert [m["Message-ID"] for m in got] == ["<fresh>"] and box.asked == [51], (box.asked, len(got))
+assert len(M._download(box, list(box.mail))) == 1 and box.asked == [51, 1], box.asked
 n = len(OUT); assert M.poll_once() == 1 and len(OUT) == n + 1 and "won't follow up" in OUT[-1].get_content()
 assert M.poll_once() == 0
 auto = inbound("bot@dayoneconsulting.in", "Quick question", "On Tuesday works for us, can we talk?", "<in5>"); auto["Auto-Submitted"] = "auto-replied"

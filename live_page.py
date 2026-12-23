@@ -1,5 +1,5 @@
 """One screen for demo day: everything the agent is doing, updating on its own."""
-import html, json
+import html, json, zlib
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 import altair as alt
@@ -16,47 +16,58 @@ from agents import outreach_agent, qualification_agent as qa
 IST = ZoneInfo(config.MEETING_TZ)
 E = lambda s: html.escape(str(s or ""))
 CHIP = {"Interested": "g", "Needs more info": "b", "Hesitant": "y", "Not interested": "n", "Out of office": "n", "Blocked": "r"}
-FONTS = "@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&display=swap');"
+FONTS = "@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');"
 BASE_CSS = "<style>" + FONTS + """
-h1,h2,h3{font-family:'Fraunces',Georgia,serif!important;letter-spacing:-.01em}
-[data-testid="stSidebar"]{border-right:1px solid #e3dccd}
+html,body,[data-testid="stAppViewContainer"],button,input,textarea{font-family:'Plus Jakarta Sans',sans-serif}
+h1,h2,h3{font-family:'Plus Jakarta Sans',sans-serif!important;letter-spacing:-.02em;color:#10302b}
+h1{font-weight:800!important}
+[data-testid="stMain"] h3{border-left:5px solid #0f766e;padding-left:.7rem!important;margin-top:1.2rem}
+[data-testid="stSidebar"] [role="radiogroup"] label{padding:.4rem .6rem;border-radius:8px;width:100%}
+[data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked){background:#0f766e}
+[data-testid="stMetricLabel"] *{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;font-weight:600}
+[data-testid="stMetric"]{background:#fff;border:1px solid #dbe1ee!important;border-top:4px solid #0f766e!important;border-radius:12px;box-shadow:0 6px 18px -12px #33406b}
+[class*="st-key-card_"]{background:#fff;border:1px solid #dbe1ee!important;border-top:4px solid #0f766e!important;border-radius:14px;box-shadow:0 10px 28px -18px #33406b}
+.st-key-card_review{border-top-color:#ea580c!important}.st-key-card_counters{border-top-color:#b45309!important}
+.st-key-card_thread{border-top-color:#2563eb!important}.st-key-card_read{border-top-color:#9333ea!important}
+.st-key-card_log{border-top-color:#64748b!important}.st-key-card_meet{border-top-color:#059669!important}.st-key-card_score{border-top-color:#dc2626!important}
 </style>"""
 CSS = "<style>" + FONTS + """
 .block-container{max-width:1400px;padding:2rem 2rem 3rem}
-[data-testid="stSidebar"]{min-width:175px!important;max-width:175px!important}
-[class*="st-key-card_"]{background:#fffdf8;border:1px solid #e3dccd!important;border-radius:6px;box-shadow:0 1px 0 #e3dccd,0 10px 30px -22px #5b4a2a}
-.kicker{text-transform:uppercase;letter-spacing:.14em;font-size:.72rem;color:#8a8272;border-bottom:2px solid #1b1a17;padding-bottom:.4rem}
-.hero{font-family:'Fraunces',Georgia,serif;font-size:2.9rem;line-height:1.12;font-weight:700;margin:.6rem 0 .3rem;color:#1b1a17}
-.hl{color:#b3391f}
-.lede{color:#5d574b;max-width:46rem;margin-bottom:.8rem}
-.step{border-top:2px solid #1b1a17;padding-top:.35rem;font-size:.72rem;letter-spacing:.14em;text-transform:uppercase;color:#1b1a17;margin:.4rem 0}
-.h{font-family:'Fraunces',Georgia,serif;font-weight:700;font-size:1.05rem;border-bottom:1px solid #e3dccd;padding-bottom:.45rem;margin-bottom:.55rem}
-.num{display:inline-block;color:#b3391f;margin-right:.55rem;font-style:italic}
-.muted{color:#8a8272;font-size:.8rem}
-table.t{width:100%;border-collapse:collapse;font-size:.82rem}.t th{text-align:left;color:#8a8272;font-weight:600;font-size:.68rem;text-transform:uppercase;letter-spacing:.08em;border-bottom:1px solid #1b1a17;padding:.3rem .4rem}
-.t td{border:none;border-bottom:1px solid #eee7d8;padding:.6rem .4rem;vertical-align:top;overflow-wrap:anywhere}.t tr,.t th{border:none}
-.t tr.sel td{background:#f8f1e2}.t tr.sel td:first-child{box-shadow:inset 3px 0 #b3391f}
-.co{font-family:'Fraunces',Georgia,serif;font-weight:700;font-size:1.02rem;white-space:nowrap}.score{font-family:'Fraunces',Georgia,serif;font-size:2rem;line-height:1.1;color:#b3391f}
+[data-testid="stSidebar"]{min-width:190px!important;max-width:190px!important}
+.kicker{display:inline-block;background:#e6f4f1;color:#0f766e;border-radius:20px;padding:.3rem .9rem;text-transform:uppercase;letter-spacing:.12em;font-size:.72rem;font-weight:700}
+.hero{font-size:2.7rem;line-height:1.15;font-weight:800;margin:.6rem 0 .2rem;color:#10302b;letter-spacing:-.03em}
+.hl{color:#0f766e}
+.lede{color:#55607d;max-width:46rem;margin-bottom:.9rem;font-size:1.05rem}
+.step{background:#10302b;color:#fff;border-radius:10px;padding:.6rem 1rem;font-size:.82rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;margin:1.2rem 0 .6rem}
+.h{font-weight:800;font-size:1.08rem;color:#10302b;border-bottom:1px solid #e6eaf4;padding-bottom:.55rem;margin-bottom:.65rem}
+.num{display:inline-flex;align-items:center;justify-content:center;width:1.6rem;height:1.6rem;border-radius:50%;background:#0f766e;color:#fff;font-size:.85rem;margin-right:.55rem}
+.n2 .num{background:#ea580c}.n3 .num{background:#b45309}.n4 .num{background:#2563eb}.n5 .num{background:#9333ea}.n6 .num{background:#64748b}.n7 .num{background:#059669}.n8 .num{background:#dc2626}
+.muted{color:#6b748f;font-size:.82rem}
+table.t{width:100%;border-collapse:collapse;font-size:.83rem}.t th{text-align:left;color:#4a5578;background:#f1f3fb;font-weight:700;font-size:.68rem;text-transform:uppercase;letter-spacing:.08em;border-bottom:2px solid #c9d0e6;padding:.45rem .5rem}
+.t td{border:none;border-bottom:1px solid #e9ecf5;padding:.65rem .5rem;vertical-align:top;overflow-wrap:anywhere}.t tr,.t th{border:none}
+.t tr.sel td{background:#e6f4f1}.t tr.sel td:first-child{box-shadow:inset 4px 0 #0f766e}
+.co{font-weight:800;font-size:1.02rem;white-space:nowrap;color:#10302b}.score{font-size:2rem;font-weight:800;line-height:1.1;color:#0f766e}
 .why{display:block;margin-bottom:.2rem}
-.tile{background:#fffdf8;border:1px solid #e3dccd;border-top:3px solid #1b1a17;border-radius:4px;padding:.55rem .8rem;margin-bottom:.6rem}
-.tile.hot{border-top-color:#b3391f}.tile b{font-family:'Fraunces',Georgia,serif;font-size:2.2rem;display:block;line-height:1.15}.tile span{color:#8a8272;font-size:.76rem}
-.fun{display:grid;grid-template-columns:7rem 1fr 2rem;gap:.6rem;align-items:center;font-size:.8rem;margin:.42rem 0}.fun i{display:block;height:11px;background:#1b1a17;border-radius:1px;transition:width .6s}
-.fun.last i{background:#b3391f}.fun b{font-family:'Fraunces',Georgia,serif;text-align:right}
-.chip{display:inline-block;border-radius:3px;padding:.05rem .5rem;font-size:.72rem;font-weight:600}
-.g{background:#dcebd6;color:#1f5b25}.b{background:#dde6f3;color:#1f417a}.y{background:#fbedbe;color:#6f5200}.n{background:#ece8df;color:#4b473e}.r{background:#f6d8d2;color:#8c231c}.demo{background:#fbedbe;color:#6f5200;font-size:.64rem;white-space:nowrap}
-.msg{border-left:3px solid #1b1a17;background:#fffdf8;padding:.55rem .8rem;margin-bottom:.6rem;font-size:.85rem}.msg.in{border-left-color:#b3391f;background:#f8f1e2}
-.msg small{display:flex;justify-content:space-between;color:#8a8272}
-.journey{display:flex;gap:.5rem;margin:.2rem 0 .5rem}.journey div{flex:1;border-top:3px solid #d8d0bd;padding-top:.35rem;font-size:.8rem;color:#8a8272}
-.journey div b{display:block;font-family:'Fraunces',Georgia,serif;font-size:1.05rem;color:#1b1a17}.journey .done{border-top-color:#1b1a17}.journey .now{border-top-color:#b3391f}.journey .now b{color:#b3391f}
-.next{background:#1b1a17;color:#fffdf8;border-radius:4px;padding:.6rem .9rem;font-size:.92rem;margin-bottom:1rem}
-table.cal{width:100%;border-collapse:collapse;font-size:.76rem;table-layout:fixed}.cal th{font-size:.7rem;color:#8a8272;text-align:left;padding:.25rem .3rem;border-bottom:1px solid #1b1a17}
-.cal td{border:1px solid #eee7d8;padding:.18rem .35rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cal td.tm{color:#8a8272;border-left:none;width:3.6rem}
-.cal td.booked{background:#b3391f;color:#fff;font-weight:600}.cal td.held{background:#fbedbe;color:#6f5200}.cal td.busy{background:#d8d0bd;color:#4b473e}.cal td.open{color:#1f5b25}.cal td.past{color:#c6bfae}
-.quote{border-left:3px solid #b3391f;background:#f8f1e2;padding:.5rem .8rem;font-family:'Fraunces',Georgia,serif;font-style:italic;font-size:.95rem}
+.tile{background:#e6f4f1;border-radius:12px;padding:.7rem .9rem;margin-bottom:.6rem;border:1px solid #c5e3dd}
+.tile.hot{background:#fff4e2;border-color:#f3ddb4}.tile b{font-size:2.3rem;font-weight:800;display:block;line-height:1.15;color:#10302b}.tile span{color:#4a5578;font-size:.76rem;font-weight:600}
+.fun{display:grid;grid-template-columns:7rem 1fr 2rem;gap:.6rem;align-items:center;font-size:.8rem;margin:.42rem 0}.fun i{display:block;height:11px;background:#0f766e;border-radius:6px;transition:width .6s}
+.fun.last i{background:#059669}.fun b{text-align:right}
+.chip{display:inline-block;border-radius:20px;padding:.12rem .65rem;font-size:.73rem;font-weight:700}
+.g{background:#d5f2e3;color:#0b6b45}.b{background:#dbe7fd;color:#1d46a8}.y{background:#fdeec2;color:#7a5200}.n{background:#e9ecf4;color:#434c66}.r{background:#fbdcd8;color:#a1201a}.demo{background:#fdeec2;color:#7a5200;font-size:.64rem;white-space:nowrap}
+.msg{border-left:5px solid #2563eb;border-radius:10px;background:#eaf1ff;padding:.65rem .9rem;margin:0 2.2rem .7rem 0;font-size:.86rem}
+.msg.in{border-left:none;border-right:5px solid #059669;background:#e6f6ef;margin:0 0 .7rem 2.2rem}
+.msg small{display:flex;justify-content:space-between;color:#1d46a8;font-weight:700;margin-bottom:.25rem}.msg.in small{color:#0b6b45}
+.journey{display:flex;gap:.6rem;margin:.2rem 0 .7rem}.journey div{flex:1;background:#fff;border:1px solid #dbe1ee;border-top:5px solid #c9d0e6;border-radius:12px;padding:.55rem .8rem;font-size:.8rem;color:#6b748f}
+.journey div b{display:block;font-size:1.1rem;font-weight:800;color:#10302b}.journey .done{border-top-color:#059669}.journey .now{border-top-color:#ea580c;background:#fff5ee}.journey .now b{color:#c2410c}
+.next{background:#10302b;color:#fff;border-radius:12px;border-left:6px solid #ea580c;padding:.75rem 1rem;font-size:.95rem;font-weight:600;margin-bottom:1.1rem}
+table.cal{width:100%;border-collapse:collapse;font-size:.76rem;table-layout:fixed}.cal th{font-size:.7rem;color:#4a5578;text-align:left;padding:.25rem .3rem;border-bottom:2px solid #c9d0e6}
+.cal td{border:1px solid #e9ecf5;padding:.18rem .35rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cal td.tm{color:#6b748f;border-left:none;width:3.6rem}
+.cal td.booked{background:#0f766e;color:#fff;font-weight:700}.cal td.held{background:#fdeec2;color:#7a5200}.cal td.busy{background:#d5daea;color:#434c66}.cal td.open{color:#0b6b45}.cal td.past{color:#b9c0d4}
+.quote{border-left:4px solid #9333ea;background:#f5ecfe;border-radius:8px;padding:.55rem .85rem;font-style:italic;font-size:.93rem}
 </style>"""
 
 
-def head(n, title): st.markdown(f"<div class='h'><span class='num'>{n}</span>{title}</div>", unsafe_allow_html=True)
+def head(n, title): st.markdown(f"<div class='h n{n}'><span class='num'>{n}</span>{title}</div>", unsafe_allow_html=True)
 
 
 def clock(utc):
@@ -255,12 +266,30 @@ def ranking(key="live"):
     chosen = st.session_state.get("company")
     body = "".join(
         f"<tr{' class=sel' if c['company_id'] == chosen else ''}><td>{n}</td><td><b>{E(c['name'])}</b></td>"
-        f"<td style='width:34%'><div style='display:flex;gap:.6rem;align-items:center'><div style='flex:1;background:#e6e0d2;height:9px'>"
-        f"<div style='width:{c['qualification_score'] or 0:.0f}%;height:9px;background:{'#8d877b' if c['qualification_status'] == qa.NOT_FIT else '#b3391f'}'></div></div>"
+        f"<td style='width:34%'><div style='display:flex;gap:.6rem;align-items:center'><div style='flex:1;background:#e9ecf5;height:9px'>"
+        f"<div style='width:{c['qualification_score'] or 0:.0f}%;height:9px;background:{'#aab2ca' if c['qualification_status'] == qa.NOT_FIT else '#0f766e'}'></div></div>"
         f"<b>{c['qualification_score'] or 0:.0f}</b></div></td><td>{E(next_step(c['company_id']))}</td></tr>" for n, c in enumerate(shown, 1))
     with st.container(height=340, border=False):
         st.markdown(f"<table class='t'><tr><th>#</th><th>Company</th><th>Score</th><th>Recommended next step</th></tr>{body}</table>" if shown
                     else "<p class='muted'>No company at this score.</p>", unsafe_allow_html=True)
+
+
+@st.fragment(run_every=1)
+def run_log():
+    """What the agent is doing right now, newest first; kept afterwards so it can be shown."""
+    s = runner.STATE
+    rows = db.list_where("activity", order_by="activity_id desc")
+    if not (s["running"] or rows): return
+    body = "".join(f"<tr><td class='muted' style='width:5.2rem'>{clock(r['created_at'])}</td><td>{E(r['text'])}</td></tr>" for r in rows[:200])
+    table = f"<table class='t'>{body}</table>"
+    if s["running"]:
+        with st.container(border=True, key="card_run"):
+            st.markdown("<div class='h'>Live log: the agent is working</div>", unsafe_allow_html=True)
+            st.progress(min(s["done"] / max(s["total"], 1), 1.0), text=progress_text())
+            with st.container(height=300, border=False): st.markdown(table, unsafe_allow_html=True)
+    else:
+        with st.expander("Log of what the agent did"):
+            with st.container(height=300, border=False): st.markdown(table, unsafe_allow_html=True)
 
 
 @st.fragment(run_every=2)
@@ -278,32 +307,57 @@ def counters():
     if s["running"]: st.progress(min(s["done"] / max(s["total"], 1), 1.0), text=progress_text())
 
 
+def past_conversations():
+    """Emails from before this run, keyed like the live ones: the company's id, or a stable negative id if it is not in this run."""
+    convs, loading = history.earlier([m["msg_id"] for m in db.list_where("mail_log") if m["msg_id"]])
+    ours = {c["name"].lower(): c["company_id"] for c in db.list_where("companies") if c["name"]}
+    return {ours.get(c["company"].lower(), -zlib.crc32(c["company"].lower().encode()) - 1): c for c in convs}, loading
+
+
+def stamp(d): return d.astimezone(IST).strftime("%d %b, %H:%M")
+
+
+def bubble(out, who, at, body):
+    st.markdown(f"<div class='msg {'out' if out else 'in'}'><small><span>{who}</span><span>{at}</span></small>{safe(body)}</div>", unsafe_allow_html=True)
+
+
 @st.fragment(run_every=2)
 def conversations():
     left, mid, right = st.columns([1, 2.1, 1.3])
     mail = _mail()
+    past, loading = past_conversations()
     latest = {}
     for m in mail: latest[m["company_id"]] = m["mail_id"]
     mailed = sorted(latest, key=lambda i: db.list_where("mail_log", company_id=i, order_by="mail_id")[0]["mail_id"])
     ids = mailed + [c["company_id"] for c in fit_companies() if c["company_id"] not in latest]
+    ids += [i for i in past if i not in ids]
+    name = lambda i: past[i]["company"] if i < 0 else db.get("companies", i)["name"]
     with left.container(border=True, height=430, key="card_conv"):
         head(4, "Conversations")
+        if loading: st.caption("Reading earlier emails from Gmail…")
         if not ids: st.markdown("<p class='muted'>Companies appear once they are scored.</p>", unsafe_allow_html=True); cid = None
         else:
             def title(i):
                 mine = [m for m in mail if m["company_id"] == i]
-                label = next((m["label"] for m in reversed(mine) if m["direction"] == "IN"), "Awaiting reply" if mine else "Not sent yet")
-                return f"{db.get('companies', i)['name']} · {label}" + (f" · {len(mine)}" if mine else "")
+                before = len(past[i]["messages"]) if i in past else 0
+                if mine: label = next((m["label"] for m in reversed(mine) if m["direction"] == "IN"), "Awaiting reply")
+                else: label = "Earlier" if before else "Not sent yet"
+                return f"{name(i)} · {label}" + (f" · {len(mine) + before}" if mine or before else "")
             cid = st.radio("Conversation", ids, format_func=title, label_visibility="collapsed", **selection.bind("live_conv", ids))
             selection.refresh_if_changed()
     thread = [m for m in mail if m["company_id"] == cid]
+    old = past.get(cid)
     with mid.container(border=True, height=430, key="card_thread"):
-        head(4, f"Full email chain - {E(db.get('companies', cid)['name'])}" if cid else "Full email chain")
-        if cid and not thread: st.markdown("<p class='muted'>Nothing sent yet. Approve the draft above.</p>", unsafe_allow_html=True)
+        head(4, f"Full email chain - {E(name(cid))}" if cid else "Full email chain")
+        for who, at, body in old["messages"] if old else []:
+            bubble(who == "Agent", "Agent to prospect" if who == "Agent" else "Prospect to agent", stamp(at), body)
+        if cid and not thread:
+            note = "Nothing sent in this run yet." if old else "Nothing sent yet. Approve the draft above."
+            st.markdown(f"<p class='muted'>{note}</p>", unsafe_allow_html=True)
         for m in thread:
             out = m["direction"] == "OUT"
             who = ("Agent to prospect" if m["status"] == "SENT" else "Agent, not delivered") if out else "Prospect to agent"
-            st.markdown(f"<div class='msg {'out' if out else 'in'}'><small><span>{who}</span><span>{clock(m['created_at'])}</span></small>{safe(m['body'])}</div>", unsafe_allow_html=True)
+            bubble(out, who, clock(m["created_at"]), m["body"])
     with right.container(border=True, height=430, key="card_read"):
         head(5, "Agent's reading of the last reply")
         last = next((m for m in reversed(thread) if m["direction"] == "IN"), None)
@@ -335,34 +389,14 @@ def bottom():
     with c.container(border=True, height=340, key="card_score"):
         head(8, "Disagreement score")
         rows = db.list_where("corrections", order_by="correction_id")
+        scored = [c for c in past_conversations()[0].values() if c["score"] is not None]
         vals = [(r["disagreement"] or 0) / 100 for r in rows]
-        if not vals: st.markdown("<p class='muted'>How far each approved email differs from the agent's draft. 0 = sent as written, 1 = rejected.</p>", unsafe_allow_html=True); return
+        earlier_table = "".join(f"<tr><td>{E(c['company'])}</td><td>{E(c['score'])}</td></tr>" for c in scored)
+        if earlier_table: earlier_table = f"<table class='t'><tr><th>Earlier first emails</th><th>Score</th></tr>{earlier_table}</table>"
+        if not vals:
+            st.markdown("<p class='muted'>How far each approved email differs from the agent's draft. 0 = sent as written, 1 = rejected.</p>" + earlier_table, unsafe_allow_html=True); return
         st.markdown(f"<span style='font-size:1.8rem;font-weight:700'>{sum(vals) / len(vals):.2f}</span> <span class='muted'>average across {len(vals)} reviewed drafts</span>", unsafe_allow_html=True)
-        st.markdown("<p class='muted'>0 = sent as written, 1 = rejected. See each change on the Disagreement tab.</p>", unsafe_allow_html=True)
-
-
-@st.cache_data(ttl=120, show_spinner="Reading your Gmail")
-def _history(shown):
-    return history.load(shown)
-
-
-def earlier():
-    """Conversations from before this run, straight from the mailbox."""
-    st.markdown("<div class='step'>Earlier conversations</div>", unsafe_allow_html=True)
-    if not st.toggle("Show emails from the last three days", key="show_history"): return
-    convs, problem = _history(tuple(sorted(m["msg_id"] for m in db.list_where("mail_log") if m["msg_id"])))
-    if problem: st.warning(problem); return
-    if not convs: st.markdown("<p class='muted'>No earlier emails found.</p>", unsafe_allow_html=True); return
-    when = lambda d: d.astimezone(IST).strftime("%d %b, %H:%M")
-    body = "".join(f"<tr><td><b>{E(c['company'])}</b></td><td>{when(c['when'])}</td><td>{len(c['messages'])}</td><td>{c['replies']}</td>"
-                   f"<td>{c['score'] or 'not recorded'}</td></tr>" for c in convs)
-    with st.container(height=320, border=True):
-        st.markdown(f"<table class='t'><tr><th>Company</th><th>Last email (IST)</th><th>Emails</th><th>Replies</th><th>Disagreement</th></tr>{body}</table>", unsafe_allow_html=True)
-    i = st.selectbox("Open a company", range(len(convs)), format_func=lambda i: convs[i]["company"])
-    with st.container(height=420, border=True):
-        for who, at, text in convs[i]["messages"]:
-            out = who == "Agent"
-            st.markdown(f"<div class='msg {'out' if out else 'in'}'><small><span>{'Agent to prospect' if out else 'Prospect to agent'}</span><span>{when(at)}</span></small>{safe(text)}</div>", unsafe_allow_html=True)
+        st.markdown("<p class='muted'>0 = sent as written, 1 = rejected. See each change on the Disagreement tab.</p>" + earlier_table, unsafe_allow_html=True)
 
 
 def render():
@@ -380,6 +414,7 @@ def render():
             for k in ("live_ids", "company"): st.session_state.pop(k, None)
             st.rerun()
     headline()
+    run_log()
     left, right = st.columns([1.9, 1], gap="medium")
     with left.container(border=True, key="card_companies"): companies_panel()
     with right.container(border=True, key="card_review"): review_panel()
@@ -387,4 +422,3 @@ def render():
     with st.container(border=True, key="card_counters"): counters()
     conversations()
     bottom()
-    earlier()

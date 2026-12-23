@@ -15,6 +15,8 @@ except Exception:
 from utils import config
 import live_page
 import pages
+import pipeline_view
+import report_view
 import selection
 from database import db, seed
 from services import mailbox, pipeline, gemini_service, followups
@@ -105,7 +107,7 @@ def pipeline_rows():
 # ───────────────────────── navigation
 st.sidebar.markdown("### Sprinto Growth")
 st.markdown(live_page.BASE_CSS, unsafe_allow_html=True)
-MAIN, MORE = ["Live", "Intent", "Calendar", "Disagreement", "Cost"], ["Dashboard", "Companies"]
+MAIN, MORE = ["Live", "Dashboard", "Intent", "Calendar", "Disagreement", "Cost"], ["Companies"]
 menu = MAIN + (MORE if st.session_state.get("more") else [])
 page = st.sidebar.radio("Menu", menu, key="nav", label_visibility="collapsed")
 st.sidebar.toggle("More pages", key="more")
@@ -124,7 +126,7 @@ def dashboard():
     cells = [("Researched", len(rows)), ("Pursuing", sum(r["Fit"] in ("Qualified", "Review") for r in rows)),
              ("To approve", sum(r["Stage"] == "Awaiting approval" for r in rows)), ("Contacted", len(sent)),
              ("Replied", len(replied)), ("Meetings", len(meetings))]
-    for col, (label, n) in zip(st.columns(6), cells): col.metric(label, n, border=True)
+    for col, (label, n) in zip(st.columns(3) + st.columns(3), cells): col.metric(label, n, border=True)
     if not rows: st.info("Add a company on the Companies page to begin."); return
 
     names = {r["id"]: r["Company"] for r in rows}
@@ -152,6 +154,7 @@ def dashboard():
         for m in feed:
             verb = "Reply from" if m["direction"] == "IN" else ("Email sent to" if m["status"] == "SENT" else "Send failed for")
             st.markdown(f"{verb} **{db.get('companies', m['company_id'])['name']}** <span class='muted'>{when(m['created_at'])}</span>", unsafe_allow_html=True)
+    report_view.render()
 
 
 
@@ -194,43 +197,8 @@ def companies():
     elif co["research_status"] == "FAILED": st.warning("The website could not be read. Treat any draft as generic.")
     people = [{"Name": c["name"], "Role": c["designation"], "Email (Hunter)": found_email(c)} for c in db.list_where("contacts", company_id=cid, order_by="role_rank") if found_email(c)]
     if people: st.dataframe(pd.DataFrame(people), hide_index=True, width="stretch")
-    email_tab, fit_tab = st.tabs(["Email", "Why this score"])
-    with email_tab: email_view(cid)
-    with fit_tab:
-        det = json.loads(co["qualification_detail"] or "{}")
-        dims = [{"Signal": d["dimension"].replace("_", " ").capitalize(), "Points": d["points"], "Out of": d["max"], "Evidence": d["evidence"], "Source": d["source_url"] or None}
-                for d in det.get("dimensions", []) if d.get("points") is not None]
-        if dims: st.dataframe(pd.DataFrame(dims), hide_index=True, width="stretch", column_config={"Source": st.column_config.LinkColumn(display_text="Open")})
-        else: st.markdown("<p class='muted'>No scored evidence.</p>", unsafe_allow_html=True)
-        for flag in det.get("flags", []): st.markdown(f"<p class='muted'>{flag}</p>", unsafe_allow_html=True)
-
-
-def email_view(cid):
-    emails = db.list_where("emails", company_id=cid, order_by="email_id desc")
-    if not emails:
-        cts = db.list_where("contacts", company_id=cid, order_by="role_rank")
-        if cts and st.button("Write draft", type="primary"): outreach_agent.generate_email(cid, cts[0]["contact_id"]); st.rerun()
-        elif not cts: st.markdown("<p class='muted'>No draft: this company was disqualified or has no contact.</p>", unsafe_allow_html=True)
-        return
-    em = emails[0]; k = em["email_id"]
-    sent = em["sent_status"] != "NOT_SENT"
-    st.markdown(f"**To** {mailbox.RECIPIENT}")
-    subj = st.text_input("Subject", em["subject"], key=f"s{k}", disabled=sent)
-    body = st.text_area("Message", em["body"], height=270, key=f"b{k}", disabled=sent)
-    if sent: st.success("Sent. Replies appear on the Live page."); return
-    why = st.text_input("Reason for changes (optional, used to improve future drafts)", key=f"w{k}")
-    changed = (subj, body) != (em["subject"], em["body"])
-    a, b, c, d, _ = st.columns([1.3, 1, 1, 1.1, 3])
-    try:
-        if a.button("Approve and send", type="primary", disabled=not mailbox.configured()):
-            if changed: outreach_agent.save_email_edit(k, subj, body, why)
-            ok, msg = mailbox.send_outreach(k); st.session_state["flash"] = msg; st.rerun()
-        if b.button("Save", disabled=not changed): outreach_agent.save_email_edit(k, subj, body, why); st.session_state["flash"] = "Saved"; st.rerun()
-        if c.button("Reject", disabled=em["approval_status"] == "REJECTED"): outreach_agent.reject_email(k, why); st.session_state["flash"] = "Rejected"; st.rerun()
-        if d.button("Rewrite"): outreach_agent.generate_email(cid, em["contact_id"]); st.rerun()
-    except outreach_agent.RuleViolation as ex: st.error(str(ex))
-    used = len(json.loads(em["retrieved_corrections"] or "[]"))
-    if used: st.markdown(f"<p class='muted'>Informed by {used} earlier correction{'s' if used > 1 else ''}.</p>", unsafe_allow_html=True)
+    pipeline_view.render(cid)
+    st.markdown("<p class='muted'>Review and send the email on the Live page.</p>", unsafe_allow_html=True)
 
 
 {"Live": live_page.render, "Intent": pages.intent, "Calendar": pages.calendar, "Disagreement": pages.disagreement, "Cost": pages.cost, "Dashboard": dashboard, "Companies": companies}[page]()

@@ -1,4 +1,5 @@
 """Calendar backend. Google Calendar only if configured; otherwise a clearly labelled SIMULATED calendar (SQLite)."""
+import time
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 from utils import config
@@ -31,26 +32,36 @@ def _gcal():
     return build("calendar", "v3", credentials=creds, cache_discovery=False)
 
 
+_BUSY = {}           # (from, to) -> (asked at, blocks). Finding free times checks every slot; Google is asked once per day range.
+BUSY_FOR = 20        # seconds
+
+
+def _google_busy(day_start, day_end):
+    key = (day_start.isoformat(), day_end.isoformat())
+    hit = _BUSY.get(key)
+    if hit and time.monotonic() - hit[0] < BUSY_FOR: return hit[1]
+    fb = _gcal().freebusy().query(body={"timeMin": key[0], "timeMax": key[1], "items": [{"id": _cal_id()}]}).execute()
+    out = [tuple(datetime.fromisoformat(b[k].replace("Z", "+00:00")).astimezone(IST) for k in ("start", "end"))
+           for b in fb["calendars"][_cal_id()].get("busy", [])]
+    _BUSY[key] = (time.monotonic(), out)
+    return out
+
+
 def busy_intervals(day_start, day_end):
     """Busy (start, end) datetimes in IST between two datetimes: local confirmed meetings (+ Google busy if configured)."""
     busy = []
     for m in db.query("SELECT start_time, end_time FROM meetings WHERE meeting_status = 'CONFIRMED'"):
         busy.append((datetime.fromisoformat(m["start_time"]), datetime.fromisoformat(m["end_time"])))
     if mode() == "GOOGLE_CALENDAR":
-        try:
-            fb = _gcal().freebusy().query(body={"timeMin": day_start.isoformat(), "timeMax": day_end.isoformat(),
-                                                 "items": [{"id": _cal_id()}]}).execute()
-            for b in fb["calendars"][_cal_id()].get("busy", []):
-                busy.append((datetime.fromisoformat(b["start"].replace("Z", "+00:00")).astimezone(IST),
-                             datetime.fromisoformat(b["end"].replace("Z", "+00:00")).astimezone(IST)))
-        except Exception:
-            pass  # local meetings still enforced; caller labels mode
+        try: busy += _google_busy(day_start, day_end)
+        except Exception: pass  # local meetings still enforced; caller labels mode
     return busy
 
 
 def cancel_event(event_id):
     """Remove the event and let Google tell the invitee. True if Google did it."""
     if not event_id or mode() != "GOOGLE_CALENDAR": return False
+    _BUSY.clear()
     try: _gcal().events().delete(calendarId=_cal_id(), eventId=event_id, sendUpdates="all").execute(); return True
     except Exception: return False
 
@@ -64,6 +75,7 @@ def meet_link(event_id):
 def create_event(summary, start, end, attendee=None):
     """Returns (source, event_id, invite_sent). Creates a real Google event with a Meet link. The attendee is invited (and emailed by Google)
     when given."""
+    _BUSY.clear()
     if mode() == "GOOGLE_CALENDAR":
         try:
             body = {"summary": summary, "start": {"dateTime": start.isoformat(), "timeZone": config.MEETING_TZ},

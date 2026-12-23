@@ -42,17 +42,31 @@ for page, key in (("Dashboard", "dash_pick"), ("Companies", "open")):
     assert next(s for s in at.selectbox if s.key == key).value == want, (page, key)
 print("ok the company chosen on the live page is selected on every screen")
 assert any(m.label == "Researched" and int(m.value) >= 3 for m in go(at, "Dashboard").metric)
-go(at, "Companies")
+go(at, "Live")
 [b for b in at.button if b.label == "Approve and send"][0].click().run()
 assert not at.exception, at.exception
 assert len(OUT) == 1 and OUT[0]["To"] == mailbox.RECIPIENT
 print("ok approve and send")
 mailbox.handle_reply(db.list_where("mail_log", direction="OUT")[0]["company_id"], "Sounds interesting. Can we set up a call?")
 assert len(OUT) == 2
-go(at, "Live"); assert any("Sounds interesting" in m.value for m in at.markdown)
+go(at, "Live"); next(r for r in at.radio if r.key == "live_conv").set_value(db.list_where("mail_log", direction="OUT")[0]["company_id"]).run()
+assert any("Sounds interesting" in m.value for m in at.markdown)
 print("ok a reply is answered automatically")
 go(at, "Intent"); assert any(s.label == "Show scores from" for s in at.slider)
 go(at, "Calendar"); go(at, "Disagreement"); go(at, "Cost")
 go(at, "Disagreement"); assert any(m.label == "Average" for m in at.metric) and any(h.value == "Do not contact" for h in at.subheader)
 go(at, "Dashboard"); assert any(m.label == "Contacted" and int(m.value) == 1 for m in at.metric)
 print("ok disagreement and dashboard counts")
+
+import pipeline_view
+from database import db as _d
+for _c in _d.list_where("companies"):
+    _s = pipeline_view.stages(_c["company_id"])
+    assert [t for t, *_ in _s][:3] == ["Discovered", "Website research", "Qualifying checks"] and len(_s) == 10, _s
+    assert all(state in pipeline_view.BADGE for _, state, *_ in _s)
+print("ok every company has a ten-stage pipeline")
+_body, _strength = pipeline_view.proof("cloud_native_stack", [])
+assert _strength == "none" and "No evidence" in _body
+_b2, _s2 = pipeline_view.proof("cloud_native_stack", [{"status": "FOUND", "parameter": "cloud_native", "confidence": 0.7, "evidence_text": "<b>AWS</b>", "source_url": "https://a.io"}])
+assert _s2 == "single source" and "<b>AWS" not in _b2
+print("ok evidence is shown as found, and escaped")
