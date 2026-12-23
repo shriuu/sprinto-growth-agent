@@ -107,7 +107,8 @@ def stages(cid):
                 (f"Approved and sent {when(sent[0]['created_at'])}." if sent else "Rejected by a person." if rejected else "Waiting for a person to approve.") + score, ""))
     replies = [m for m in mail if m["direction"] == "IN"]
     out.append(("Replies", "done" if replies else "waiting", f"{len(replies)} received." if replies else "No reply yet.",
-                table([(when(m["created_at"]), E(m["label"]), E(m["quote"] or m["body"][:160]), E(m["reason"])) for m in replies])))
+                table([(when(m["created_at"]), E(m["label"]), E(m["reason"])) for m in replies])
+                + ("<p>The emails themselves are on the Live page.</p>" if replies else "")))
     meets = db.list_where("meetings", company_id=cid, meeting_status="CONFIRMED", order_by="start_time")
     out.append(("Meeting", "done" if meets else "waiting",
                 f"Booked for {datetime.fromisoformat(meets[0]['start_time']).strftime('%a %d %b, %H:%M')} IST." if meets else "None booked.", ""))

@@ -107,10 +107,10 @@ def pipeline_rows():
 # ───────────────────────── navigation
 st.sidebar.markdown("### Sprinto Growth")
 st.markdown(live_page.BASE_CSS, unsafe_allow_html=True)
-MAIN, MORE = ["Live", "Dashboard", "Intent", "Calendar", "Disagreement", "Cost"], ["Companies"]
-menu = MAIN + (MORE if st.session_state.get("more") else [])
-page = st.sidebar.radio("Menu", menu, key="nav", label_visibility="collapsed")
-st.sidebar.toggle("More pages", key="more")
+# in the order the work happens: run it, then look at companies, replies, calls and the totals
+MENU = {"Live": "Live", "Companies": "1 · Companies", "Intent": "2 · Replies", "Calendar": "3 · Calls", "Dashboard": "4 · Report",
+        "Disagreement": "Disagreement", "Cost": "Cost"}
+page = st.sidebar.radio("Menu", list(MENU), format_func=MENU.get, key="nav", label_visibility="collapsed")
 st.sidebar.markdown(f"<p class='muted' style='margin-top:2rem'>"
                     f"Email {'connected' if mailbox.configured() else 'not connected'}</p>", unsafe_allow_html=True)
 if "flash" in st.session_state: st.toast(st.session_state.pop("flash"))
@@ -118,7 +118,7 @@ if "flash" in st.session_state: st.toast(st.session_state.pop("flash"))
 
 # ───────────────────────── Dashboard
 def dashboard():
-    st.title("Dashboard")
+    st.title("Report")
     rows = pipeline_rows()
     sent = {m["company_id"] for m in db.list_where("mail_log", direction="OUT", status="SENT")}
     replied = {m["company_id"] for m in db.list_where("mail_log", direction="IN")}
@@ -129,31 +129,11 @@ def dashboard():
     for col, (label, n) in zip(st.columns(3) + st.columns(3), cells): col.metric(label, n, border=True)
     if not rows: st.info("Add a company on the Companies page to begin."); return
 
-    names = {r["id"]: r["Company"] for r in rows}
-    chosen = st.selectbox("Company", list(names), format_func=names.get, **selection.bind("dash_pick", list(names)))
-    row = next(r for r in rows if r["id"] == chosen)
-    st.markdown(f"**{row['Company']}** · score {row['Score']} · {row['Fit']} · {row['Stage']} · {row['Contact']}")
-
     waiting = [(r["Company"], needs_person(r["id"])) for r in rows if r["Stage"] == "Needs you"]
     if waiting:
         st.subheader("Needs you")
         for name, why in waiting: st.warning(f"**{name}**: {why}")
 
-    with st.container(border=True, key="card_rank_dash"): live_page.ranking("dash")
-
-    left, right = st.columns(2, gap="large")
-    with left:
-        st.subheader("Upcoming meetings")
-        if not meetings: st.markdown("<p class='muted'>None booked yet.</p>", unsafe_allow_html=True)
-        for m in meetings:
-            st.markdown(f"**{db.get('companies', m['company_id'])['name']}**  \n{datetime.fromisoformat(m['start_time']).strftime('%a %d %b, %H:%M IST')}")
-    with right:
-        st.subheader(f"Activity: {row['Company']}")
-        feed = db.query("select * from mail_log where company_id=? order by mail_id desc limit 6", (chosen,))
-        if not feed: st.markdown("<p class='muted'>No emails yet.</p>", unsafe_allow_html=True)
-        for m in feed:
-            verb = "Reply from" if m["direction"] == "IN" else ("Email sent to" if m["status"] == "SENT" else "Send failed for")
-            st.markdown(f"{verb} **{db.get('companies', m['company_id'])['name']}** <span class='muted'>{when(m['created_at'])}</span>", unsafe_allow_html=True)
     report_view.render()
 
 
@@ -170,6 +150,7 @@ def add_and_open(urls):
 
 
 def companies():
+    st.markdown(live_page.CSS, unsafe_allow_html=True)
     st.title("Companies")
     with st.expander("Add companies", expanded=not db.count("companies")):
         with st.form("add", clear_on_submit=True, border=False):
@@ -184,6 +165,10 @@ def companies():
 
     rows = pipeline_rows()
     if not rows: return
+    st.caption("Who the agent looked at, how each was scored, and every step for the one you pick.")
+    pages.scoring({r["id"] for r in rows})
+    with st.expander("Ranked by score, with the next step for each"): live_page.ranking("companies")
+    st.subheader("One company, step by step")
     ids, names = [r["id"] for r in rows], {r["id"]: f"{r['Company']}  ·  {r['Score']}  ·  {r['Fit']}" for r in rows}
     if "open_next" in st.session_state: st.session_state["company"] = st.session_state.pop("open_next")
     cid = st.selectbox("Company", ids, format_func=names.get, **selection.bind("open", ids))

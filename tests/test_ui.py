@@ -12,7 +12,7 @@ PAGES = ["Live", "Intent", "Calendar", "Disagreement", "Cost", "Dashboard", "Com
 
 
 def go(at, page):
-    at.sidebar.toggle(key="more").set_value(True).run(); at.sidebar.radio[0].set_value(page).run(); assert not at.exception, (page, at.exception); return at
+    at.sidebar.radio[0].set_value(page).run(); assert not at.exception, (page, at.exception); return at
 
 
 at = AppTest.from_file(os.path.join(ROOT, "app.py"), default_timeout=60).run()
@@ -27,7 +27,7 @@ print("ok live page shows all eight panels")
 from services import runner
 ran, real = [], (runner.reset, runner.start)
 runner.reset, runner.start = (lambda: None), (lambda sites, **kw: ran.append(sites))
-[b for b in at.button if b.label == "Clear and start"][0].click().run()
+[b for b in at.button if b.label == "Start run"][0].click().run()
 assert not at.exception and ran and ran[0] == runner.TARGETS, (at.exception, ran)
 runner.reset, runner.start = real
 print("ok new run starts")
@@ -37,7 +37,7 @@ from database import db as _db
 want = [c["company_id"] for c in _db.list_where("companies", order_by="qualification_score desc") if c["name"] in conv.options[-1]][0]
 conv.set_value(want).run(); assert not at.exception, at.exception
 assert at.session_state["company"] == want
-for page, key in (("Dashboard", "dash_pick"), ("Companies", "open")):
+for page, key in (("Companies", "open"),):
     go(at, page)
     assert next(s for s in at.selectbox if s.key == key).value == want, (page, key)
 print("ok the company chosen on the live page is selected on every screen")
@@ -52,7 +52,7 @@ assert len(OUT) == 2
 go(at, "Live"); next(r for r in at.radio if r.key == "live_conv").set_value(db.list_where("mail_log", direction="OUT")[0]["company_id"]).run()
 assert any("Sounds interesting" in m.value for m in at.markdown)
 print("ok a reply is answered automatically")
-go(at, "Intent"); assert any(s.label == "Show scores from" for s in at.slider)
+go(at, "Companies"); assert any(s.label == "Show scores from" for s in at.slider)
 go(at, "Calendar"); go(at, "Disagreement"); go(at, "Cost")
 go(at, "Disagreement"); assert any(m.label == "Average" for m in at.metric) and any(h.value == "Do not contact" for h in at.subheader)
 go(at, "Dashboard"); assert any(m.label == "Contacted" and int(m.value) == 1 for m in at.metric)

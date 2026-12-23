@@ -46,7 +46,7 @@ def scoring(ids):
 
 def intent():
     st.markdown(L.CSS, unsafe_allow_html=True)
-    st.title("Intent")
+    st.title("Replies")
     rows = intent_rows()
     fit = {c["company_id"] for c in L.fit_companies()}
     fits = [r["Score"] for r in rows if r["id"] in fit]
@@ -64,13 +64,11 @@ def intent():
     body = "".join(f"<tr><td><b>{E(r['Company'])}</b></td><td>{r['Score']}</td><td><span class='chip {L.CHIP.get(r['Intent'], 'n')}'>{E(r['Intent'])}</span></td>"
                    f"<td><i>{E(r['Their words'])}</i></td><td>{E(r['Next step'])}</td></tr>" for r in shown)
     st.markdown(f"<table class='t'><tr><th>Company</th><th>Score</th><th>Intent</th><th>Their words</th><th>Next step</th></tr>{body}</table>", unsafe_allow_html=True)
-    scoring({r["id"] for r in shown})
-    with st.expander("Every company researched, ranked by score"): L.ranking("intent")
 
 
 def calendar():
     st.markdown(L.CSS, unsafe_allow_html=True)
-    st.title("Calendar")
+    st.title("Calls")
     with st.container(border=True, key="card_calendar"): L.call_calendar()
     st.subheader("Booked calls")
     meets = db.list_where("meetings", meeting_status="CONFIRMED", order_by="start_time")
@@ -149,7 +147,7 @@ def disagreement():
         what = {"APPROVED_UNTOUCHED": "sent as written", "EDITED": "edited", "REJECTED": "rejected"}.get(r["decision"], r["decision"])
         with st.expander(f"{co['name'] if co else 'Company'} · {v:.2f} · {what}", expanded=r["decision"] == "EDITED"):
             if r["decision"] == "EDITED": st.markdown(_diff(r["generated_body"], r["final_body"]), unsafe_allow_html=True)
-            else: st.text(r["generated_body"])
+            else: st.markdown("<p class='muted'>Not changed, so there is nothing to compare. The email is on the Live page.</p>", unsafe_allow_html=True)
     do_not_contact()
 
 

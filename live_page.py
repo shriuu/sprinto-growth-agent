@@ -274,22 +274,45 @@ def ranking(key="live"):
                     else "<p class='muted'>No company at this score.</p>", unsafe_allow_html=True)
 
 
+def found_table():
+    """Every company the agent has looked at, newest first, with where it stands."""
+    new = {w.rstrip("/") for w in runner.STATE["found"]}
+    body = ""
+    for c in db.list_where("companies", order_by="company_id desc"):
+        site = c["website"].split("//")[-1].strip("/")
+        score = c["qualification_score"]
+        if score is None: result = "Reading…"
+        elif c["qualification_status"] == "NOT A FIT" or score < qa.REVIEW_AT: result = "Dropped"
+        else: result = "Fit" if score >= qa.QUALIFY_AT else "Review"
+        source = "Tavily search" if c["website"].rstrip("/") in new else "Website list"
+        body += (f"<tr><td><b>{E(c['name'])}</b><br><span class='muted'>{E(site)}</span></td><td>{source}</td>"
+                 f"<td>{'–' if score is None else f'{score:.0f}'}</td><td>{result}</td></tr>")
+    return f"<table class='t'><tr><th>Company</th><th>Found by</th><th>Score</th><th>Result</th></tr>{body}</table>"
+
+
 @st.fragment(run_every=1)
 def run_log():
-    """What the agent is doing right now, newest first; kept afterwards so it can be shown."""
+    """During a run: the companies found, beside what the agent is doing right now. Kept afterwards."""
     s = runner.STATE
     rows = db.list_where("activity", order_by="activity_id desc")
-    if not (s["running"] or rows): return
-    body = "".join(f"<tr><td class='muted' style='width:5.2rem'>{clock(r['created_at'])}</td><td>{E(r['text'])}</td></tr>" for r in rows[:200])
-    table = f"<table class='t'>{body}</table>"
+    if not (s["running"] or rows or db.count("companies")): return
+
+    def both():
+        left, right = st.columns([1.3, 1])
+        left.markdown(f"**Companies found: {len(db.list_where('companies'))}**")
+        with left.container(height=300, border=False): st.markdown(found_table(), unsafe_allow_html=True)
+        right.markdown("**Live log, newest first**")
+        with right.container(height=300, border=False):
+            body = "".join(f"<tr><td class='muted' style='width:5.2rem'>{clock(r['created_at'])}</td><td>{E(r['text'])}</td></tr>" for r in rows[:200])
+            st.markdown(f"<table class='t'>{body}</table>", unsafe_allow_html=True)
+
     if s["running"]:
         with st.container(border=True, key="card_run"):
-            st.markdown("<div class='h'>Live log: the agent is working</div>", unsafe_allow_html=True)
+            st.markdown("<div class='h'>The agent is searching and scoring</div>", unsafe_allow_html=True)
             st.progress(min(s["done"] / max(s["total"], 1), 1.0), text=progress_text())
-            with st.container(height=300, border=False): st.markdown(table, unsafe_allow_html=True)
+            both()
     else:
-        with st.expander("Log of what the agent did"):
-            with st.container(height=300, border=False): st.markdown(table, unsafe_allow_html=True)
+        with st.expander("Companies found and what the agent did", expanded=bool(s["total"])): both()
 
 
 @st.fragment(run_every=2)
@@ -405,12 +428,14 @@ def render():
     title, action = st.columns([5, 1])
     title.markdown("<div class='kicker'>Sprinto outreach agent</div>", unsafe_allow_html=True)
     with action.popover("New run", width="stretch", disabled=runner.STATE["running"]):
-        st.write("Clears companies, emails and meetings, then researches these sites again.")
+        st.write("Researches these sites. Everything already here is kept, and no company gets a second first email.")
         sites = st.text_area("Websites, one per line", "\n".join(runner.TARGETS), height=200)
         find = st.checkbox("Also search Tavily for newly funded companies", value=tavily_service.available(), disabled=not tavily_service.available(),
                            help=None if tavily_service.available() else "Add TAVILY_API_KEY to use this.")
-        if st.button("Clear and start", type="primary"):
-            runner.reset(); runner.start([s.strip() for s in sites.splitlines() if s.strip()][:30], find=find)
+        empty = st.checkbox("Start from empty (removes current companies, emails and meetings)")
+        if st.button("Start run", type="primary"):
+            if empty: runner.reset()
+            runner.start([s.strip() for s in sites.splitlines() if s.strip()][:30], find=find)
             for k in ("live_ids", "company"): st.session_state.pop(k, None)
             st.rerun()
     headline()

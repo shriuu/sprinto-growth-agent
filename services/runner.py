@@ -46,6 +46,8 @@ def draft(cid):
     """Step 2: find the person, then write to them."""
     try:
         name = db.get("companies", cid)["name"]
+        if db.list_where("emails", company_id=cid):          # a repeat run never writes to the same company twice
+            mailbox.log(cid, f"{name} already has an email, left as it is"); return
         mailbox.log(cid, f"Looking up a decision-maker at {name}")
         best = contact_agent.find_contacts(cid, demo_mode=True).get("best")
         ct = best["contact_id"] if best else (db.list_where("contacts", company_id=cid) or [{}])[0].get("contact_id")
@@ -73,7 +75,7 @@ def start(urls=TARGETS, wait=False, find=False):
             sites = list(urls)
             if find and tavily_service.available():
                 mailbox.log(0, "Searching Tavily for recently funded software companies")
-                new = discovery_agent.discover_with_tavily(skip=sites, note=note)
+                new = discovery_agent.discover_with_tavily(skip=sites + [c["website"] for c in db.list_where("companies")], note=note)
                 for r in new: mailbox.log(0, f"Tavily found {r['name']}: {r['headline']}")
                 if not new: mailbox.log(0, f"Tavily added no companies ({tavily_service.last_error or gemini_service.last_error or 'none passed the website check'})")
                 STATE["found"] = [r["website"] for r in new]
@@ -83,7 +85,7 @@ def start(urls=TARGETS, wait=False, find=False):
             with ThreadPoolExecutor(3) as pool: fits = [x for x in pool.map(score, sites) if x]
             if len(fits) < MIN_FITS and not find and tavily_service.available():     # look further, never lower the bar
                 mailbox.log(0, f"Only {len(fits)} fit so far; searching Tavily for more")
-                more = [r["website"] for r in discovery_agent.discover_with_tavily(skip=sites, note=note)]
+                more = [r["website"] for r in discovery_agent.discover_with_tavily(skip=sites + [c["website"] for c in db.list_where("companies")], note=note)]
                 STATE["found"] = STATE["found"] + more
                 sites += more; STATE["total"] += len(more)
                 with ThreadPoolExecutor(3) as pool: fits += [x for x in pool.map(score, more) if x]

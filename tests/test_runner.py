@@ -25,3 +25,14 @@ runner.research_agent.research_company = lambda u, **kw: ran.append(u)
 runner.start(["", "   "], wait=True)
 assert sorted(ran) == sorted(runner.TARGETS), ran
 print("ok an empty list falls back to the normal websites")
+
+for t in ("activity", "companies", "emails"):
+    with db.get_conn() as c: c.execute(f"delete from {t}")
+kept = db.insert("companies", name="a", website="https://a.io")
+who = db.insert("contacts", company_id=kept, name="n", email="n@a.io")
+db.insert("emails", company_id=kept, contact_id=who, subject="s", body="b")
+ORDER.clear()
+runner.research_agent.research_company = lambda u, **kw: {"company_id": kept}
+runner.start(["a"], wait=True)
+assert not [x for x in ORDER if x.startswith("contact") or x == "draft"], ORDER
+print("ok a repeat run does not write a second first email")
