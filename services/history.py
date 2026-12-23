@@ -79,6 +79,13 @@ def latest(convs, names):
     return list(out.values())
 
 
+def contacted():
+    """Names of companies the agent has ever emailed, from its own Gmail. Empty until the mailbox has been read."""
+    convs, _ = threads_so_far()
+    names = known_names() if convs else []
+    return {company_of(c, names).lower() for c in convs}
+
+
 def known_names():
     from database import db
     from services import runner

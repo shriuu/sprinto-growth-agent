@@ -40,10 +40,10 @@ def score_chart():
     bands = ["0–19", "20–39", "40–59", "60–79", "80–100"]
     scores = [c["qualification_score"] or 0 for c in db.list_where("companies")]
     n = [sum(lo <= s < lo + 20 or (lo == 80 and s == 100) for s in scores) for lo in (0, 20, 40, 60, 80)]
-    df = pd.DataFrame([{"Score": b, "Count": c, "Share": pct(c, len(scores)), "Group": "ICP fit (40+)" if i >= 2 else "Below 40"} for i, (b, c) in enumerate(zip(bands, n))])
+    df = pd.DataFrame([{"Score": b, "Count": c, "Share": pct(c, len(scores)), "Group": "Score 40 or more" if i >= 2 else "Below 40"} for i, (b, c) in enumerate(zip(bands, n))])
     base = alt.Chart(df).encode(x=alt.X("Score:N", sort=bands, title=None, axis=alt.Axis(labelAngle=0)), y=alt.Y("Count:Q", title=None, axis=None),
                                 tooltip=["Score", "Count", "Share"])
-    bar = base.mark_bar(cornerRadiusEnd=4).encode(color=alt.Color("Group:N", scale=alt.Scale(domain=["ICP fit (40+)", "Below 40"], range=[TEAL, "#b6c2d1"]), legend=alt.Legend(orient="top", title=None)))
+    bar = base.mark_bar(cornerRadiusEnd=4).encode(color=alt.Color("Group:N", scale=alt.Scale(domain=["Score 40 or more", "Below 40"], range=[TEAL, "#b6c2d1"]), legend=alt.Legend(orient="top", title=None)))
     return (bar + base.mark_text(dy=-8, fontSize=13, fontWeight="bold", color="#10302b").encode(text="Count:Q")).properties(height=240).configure_view(strokeWidth=0)
 
 

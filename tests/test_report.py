@@ -47,3 +47,10 @@ _conv = lambda day, text: {"subject": "Compliance for Acme", "messages": [("Agen
 _got = _H.latest([_conv(0, "old"), _conv(2, "new"), _conv(1, "middle")], ["Acme"])
 assert [c["messages"][0][2] for c in _got] == ["new"], _got
 print("ok repeated runs do not stack duplicate conversations")
+
+# a company emailed in an earlier run counts as contacted
+import time as _time
+_H._cache.update(at=_time.time(), busy=False, convs=[{"subject": "Compliance for Geordie", "messages": [("Agent", _t, "Hi")]}])
+assert "geordie" in _H.contacted(), _H.contacted()
+_H._cache.update(convs=[])
+print("ok companies emailed in earlier runs are known as contacted")

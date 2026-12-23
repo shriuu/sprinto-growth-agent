@@ -111,9 +111,10 @@ def newest_first():
 
 
 def to_email():
-    """Fit companies not written to yet. After the first email a company moves to Replies."""
+    """Fit companies never written to, in this run or an earlier one. After the first email a company moves to Replies."""
     sent = {m["company_id"] for m in db.list_where("mail_log", direction="OUT", status="SENT")}
-    return [c for c in newest_first() if c["company_id"] not in sent]
+    before = history.contacted()
+    return [c for c in newest_first() if c["company_id"] not in sent and c["name"].lower() not in before]
 
 
 def why(co):
@@ -368,7 +369,7 @@ def run_controls():
 @st.fragment(run_every=3)
 def actions():
     """Everything that is waiting on you: first emails to approve, and conversations the agent handed over."""
-    waiting = [c["name"] for c in newest_first() if db.list_where("emails", company_id=c["company_id"], sent_status="NOT_SENT", approval_status="PENDING")]
+    waiting = [c["name"] for c in to_email() if db.list_where("emails", company_id=c["company_id"], sent_status="NOT_SENT", approval_status="PENDING")]
     handed = handoff.items()
     with st.container(border=True, key="card_actions"):
         st.markdown(f"<div class='h nA'>Needs your action ({len(handed) + bool(waiting)})</div>", unsafe_allow_html=True)
@@ -483,8 +484,12 @@ def conversations():
                 if mine: label = next((m["label"] for m in reversed(mine) if m["direction"] == "IN"), "Awaiting reply")
                 else: label = "Earlier" if before else "Not sent yet"
                 return f"{name(i)} · {label}" + (f" · {len(mine) + before}" if mine or before else "")
-            cid = st.radio("Conversation", ids, format_func=title, label_visibility="collapsed", **selection.bind("live_conv", ids))
-            selection.refresh_if_changed()
+            find = st.text_input("Search company", key="conv_search", placeholder="Search company", label_visibility="collapsed", icon=":material/search:").strip().lower()
+            shown = [i for i in ids if find in name(i).lower()]
+            if not shown: st.markdown("<p class='muted'>No company matches.</p>", unsafe_allow_html=True); cid = selection.current(ids)
+            else:
+                cid = st.radio("Conversation", shown, format_func=title, label_visibility="collapsed", **selection.bind("live_conv", shown))
+                selection.refresh_if_changed()
     thread = [m for m in mail if m["company_id"] == cid]
     old = past.get(cid)
     with mid.container(border=True, height=430, key="card_thread"):

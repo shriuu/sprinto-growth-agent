@@ -99,3 +99,12 @@ import live_page as _LP
 _sent = {m["company_id"] for m in db.list_where("mail_log", direction="OUT", status="SENT")}
 assert _sent and not _sent & {c["company_id"] for c in _LP.to_email()}, _sent
 print("ok an emailed company leaves the ICP-fit list")
+
+# search narrows the conversation list
+go(at, "Live")
+box = next(t for t in at.text_input if t.key == "conv_search")
+box.set_value("zzzz").run()
+assert not at.exception and not any(r.key == "live_conv" for r in at.radio)
+next(t for t in at.text_input if t.key == "conv_search").set_value("").run()
+assert any(r.key == "live_conv" for r in at.radio)
+print("ok conversations can be searched by company")
