@@ -330,7 +330,15 @@ def render():
     if "live_next" in st.session_state: st.session_state["company"] = st.session_state.pop("live_next")
     title, action = st.columns([5, 1])
     title.markdown("<div class='kicker'>Sprinto outreach agent</div>", unsafe_allow_html=True)
-    if action.button("New run", width="stretch", disabled=runner.STATE["running"]): new_run()
+    with action.popover("New run", width="stretch", disabled=runner.STATE["running"]):
+        st.write("Clears companies, emails and meetings, then researches these sites again.")
+        sites = st.text_area("Websites, one per line", "\n".join(runner.TARGETS), height=200)
+        find = st.checkbox("Also search Tavily for newly funded companies", value=tavily_service.available(), disabled=not tavily_service.available(),
+                           help=None if tavily_service.available() else "Add TAVILY_API_KEY to use this.")
+        if st.button("Clear and start", type="primary"):
+            runner.reset(); runner.start([s.strip() for s in sites.splitlines() if s.strip()][:30], find=find)
+            for k in ("live_ids", "company"): st.session_state.pop(k, None)
+            st.rerun()
     headline()
     left, right = st.columns([1.9, 1], gap="medium")
     with left.container(border=True, key="card_companies"): companies_panel()

@@ -24,6 +24,13 @@ text = " ".join(m.value for m in at.markdown)
 for title in ("ICP-fit companies", "Review and send", "Counters", "Conversations", "reading of the last reply", "Action log", "Meetings", "Disagreement score"):
     assert title in text, title
 print("ok live page shows all eight panels")
+from services import runner
+ran, real = [], (runner.reset, runner.start)
+runner.reset, runner.start = (lambda: None), (lambda sites, **kw: ran.append(sites))
+[b for b in at.button if b.label == "Clear and start"][0].click().run()
+assert not at.exception and ran and ran[0] == runner.TARGETS, (at.exception, ran)
+runner.reset, runner.start = real
+print("ok new run starts")
 conv = next(r for r in at.radio if r.key == "live_conv")
 assert len(conv.options) >= 3, conv.options
 from database import db as _db
