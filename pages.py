@@ -4,6 +4,7 @@ from datetime import datetime
 import pandas as pd
 import json
 import streamlit as st
+from services import calendar_service
 from services import compose
 
 import live_page as L
@@ -106,7 +107,9 @@ def calendar():
     for m in meets:
         co = db.get("companies", m["company_id"])
         a, b, c = st.columns([4, 1, 1])
-        a.markdown(f"**{E(co['name'])}** · {datetime.fromisoformat(m['start_time']):%A %d %B, %H:%M} IST")
+        meet, event = calendar_service.event_links(m)
+        links = "".join(f" · [{label}]({url})" for label, url in (("Join Meet", meet), ("Open in Calendar", event)) if url)
+        a.markdown(f"**{E(co['name'])}** · {datetime.fromisoformat(m['start_time']):%A %d %B, %H:%M} IST{links}")
         if b.button("New time", key=f"mv{m['meeting_id']}", width="stretch"): _change(co, m, move=True)
         if c.button("Cancel", key=f"cx{m['meeting_id']}", width="stretch"): _change(co, m, move=False)
 

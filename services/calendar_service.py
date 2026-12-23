@@ -66,6 +66,20 @@ def cancel_event(event_id):
     except Exception: return False
 
 
+_LINKS = {}          # event id -> (Meet link, calendar link), asked once
+
+
+def event_links(meeting):
+    """(Google Meet link, calendar event link) of a booked call; '' for whatever there is none of."""
+    eid = meeting.get("calendar_event_id")
+    if not eid or meeting.get("calendar_source") != "GOOGLE_CALENDAR" or mode() != "GOOGLE_CALENDAR": return "", ""
+    if eid not in _LINKS:
+        try: ev = _gcal().events().get(calendarId=_cal_id(), eventId=eid).execute()
+        except Exception: return "", ""
+        _LINKS[eid] = (ev.get("hangoutLink", ""), ev.get("htmlLink", ""))
+    return _LINKS[eid]
+
+
 def meet_link(event_id):
     """The Google Meet link of an event we created, or ''."""
     try: return _gcal().events().get(calendarId=_cal_id(), eventId=event_id).execute().get("hangoutLink", "")

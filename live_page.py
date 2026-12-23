@@ -224,7 +224,11 @@ def call_calendar():
     busy = _google_busy(first.isoformat(), last.isoformat()) if real else []
     names = {c["company_id"]: c["name"] for c in db.list_where("companies")}
     heads = "".join(f"<th>{d:%a %d %b}</th>" for d in days)
-    body = "".join(f"<tr><td class='tm'>{t}</td>" + "".join(f"<td class='{c}'>{E(x)}</td>" for c, x in cells) + "</tr>" for t, cells in slot_grid(days, now, meetings, busy, names))
+    links = {names.get(m["company_id"]): calendar_service.event_links(m)[0] for m in meetings if m["meeting_status"] == "CONFIRMED"}
+    def cell(c, x):
+        url = links.get(x) if c == "booked" else None
+        return f"<a href='{E(url)}' target='_blank' style='color:inherit'>{E(x)}</a>" if url else E(x)
+    body = "".join(f"<tr><td class='tm'>{t}</td>" + "".join(f"<td class='{c}'>{cell(c, x)}</td>" for c, x in cells) + "</tr>" for t, cells in slot_grid(days, now, meetings, busy, names))
     st.markdown(f"<p class='muted'>30-minute calls, IST{'' if real else ' · Google Calendar not connected'}</p>"
                 f"<table class='cal'><tr><th></th>{heads}</tr>{body}</table>", unsafe_allow_html=True)
 
