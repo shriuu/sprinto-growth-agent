@@ -17,4 +17,5 @@ def first_name(company_id):
 def format_letter(company_id, body):
     core = _SIGNOFF.sub("", _GREETING.sub("", body or "")).strip()
     name = first_name(company_id)
-    return f"{'Hi ' + name if name else 'Hello'},\n\n{core}\n\nBest regards,\n{SENDER}"
+    name = name or f"{(db.get('companies', company_id) or {}).get('name') or 'your'} team"
+    return f"Hi {name},\n\n{core}\n\nBest regards,\n{SENDER}"

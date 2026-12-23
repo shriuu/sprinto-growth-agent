@@ -28,7 +28,7 @@ MIXED = {
 
 def run():
     db.init_db()
-    out, fails, total = [], [], 0
+    out, fails, total, rows = [], [], 0, []
     for name, turns in MIXED.items():
         cid, lines = C.company(name), []
         for n, (said, label, want, booked) in enumerate(turns, 1):
@@ -47,10 +47,15 @@ def run():
             if calls != booked: bad.append(f"{calls} calls booked, expected {booked}")
             if new and not ("Best regards," in new[0]["body"] and new[0]["body"].startswith(("Hi ", "Hello"))): bad.append("no greeting or sign-off")
             if bad: fails.append(f"{name}, turn {n} ({said}): {'; '.join(bad)}")
+            rows.append({"area": name, "case": f"Turn {n}", "sent": said, "expected": C.expected(label, want) + f"; calls booked: {booked}",
+                         "actual": f"read as {read}, calls booked: {calls}: {got[:400] or '(stays silent)'}", "ok": not bad})
             lines += [f"**Prospect:** {said}", f"**Agent** ({read}, {'pass' if not bad else 'FAIL: ' + '; '.join(bad)}):", "", ("> " + new[0]["body"].replace("\n", "\n> ")) if new else "_(stays silent)_", ""]
         out += [f"## {name}", ""] + lines + [f"Recommended next step: {next_step(cid)}", ""]
     head = [f"# Mixed conversations: {total - len(fails)} of {total} turns passed", ""] + [f"- {f}" for f in fails] + [""]
     (C.ROOT / "eval" / "mixed.md").write_text("\n".join(head + out))
+    from eval import record
+    from utils import config
+    record.save("Mixed scenarios", rows, config.OPENAI_MODEL if config.OPENAI_API_KEY else config.GEMINI_MODEL)
     print("\n".join(head))
 
 

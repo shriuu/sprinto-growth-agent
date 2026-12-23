@@ -69,8 +69,8 @@ def _template(co, contact, prefs):
     strict = bool({"unsupported_personalization", "generic_opening"} & keys)
     pick = _pick(co["company_id"], strict)
     first = (contact.get("name") or "").split()[0] if contact and contact.get("name") and not contact.get("is_simulated") else None
-    greet = f"Hi {first}," if first else "Hello,"
     name = co["name"] or co["website"]
+    greet = f"Hi {first}," if first else f"Hi {name} team,"
     if pick:
         param, subj, opener, reason, row = pick
         what = (CERT_RX.search(row["evidence_text"]) or QUESTION_RX.search(row["evidence_text"]) or [None])[0] or "compliance"
@@ -91,7 +91,7 @@ def _template(co, contact, prefs):
     return {"subject": subject, "body": "\n\n".join(parts), "personalization_evidence": ev_used, "angle_reason": reason}
 
 
-SENDER = os.getenv("SENDER_NAME", "").strip() or "The Sprinto team"
+SENDER = os.getenv("SENDER_NAME", "").strip() or "Sprinto Growth Lead"
 TRIGGERS = ["compliance_in_progress", "funding_stage", "hiring_compliance_security", "customer_security_questionnaire", "compliance_mention",
             "enterprise_customers", "enterprise_pricing", "security_sensitive_buyers", "open_roles"]
 STIFF = ("i noticed", "i saw your", "i was looking", "i came across", "your website", "your page", "i hope this", "streamline", "as you scale", "leverage", "delve",
@@ -113,7 +113,7 @@ def _gemini(co, contact, prefs, ev, examples="", feedback=""):
     ev_lines = "\n".join(f"- ({e['parameter']}) {e['evidence_text'][:250]}" for e in ranked[:10])
     pref_lines = "\n".join(f"- {p['learning_rule']}" for p in prefs) or "- none yet"
     first = "" if contact.get("is_simulated") else (contact.get("name") or "").split()[0:1]
-    greet = f"Hi {first[0]}," if first else "Hello,"
+    greet = f"Hi {first[0]}," if first else f"Hi {co['name']} team,"
     prompt = f"""You are a thoughtful salesperson at Sprinto ({SPRINTO_DESCRIPTION}) writing one cold email that a busy person would actually answer.
 Recipient: {contact.get('designation')} at {co['name']}. What {co['name']} does: {co.get('description')}
 

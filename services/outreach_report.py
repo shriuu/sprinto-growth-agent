@@ -7,6 +7,7 @@ from services import history
 from services.followups import NO_REPLY_DAYS, NUDGE_DAYS
 
 IST = ZoneInfo("Asia/Kolkata")
+HINDI_NO = re.compile(r"nahi+n? chahiye|interest(?:ed)? nahi|mat bhej|नहीं चाहिए|मत भेज|दिलचस्पी नहीं", re.I)
 QUIET_AFTER = 7            # days without any answer before an outreach counts as gone quiet
 
 
@@ -16,11 +17,12 @@ def status(messages, now):
     for who, _, text in messages:
         if who == "Agent":
             low = text.lower().replace("\u2019", "'")
-            if "you're booked" in low: booked, churned = True, False
+            if "you're booked" in low or "meet.google.com" in low or "calendar.google.com" in low: booked, churned = True, False
             elif "cancelled our call" in low: booked = False
         else:
             replied = True
             intent = reply_agent.classify_reply(text, use_model=False)["intent"]      # rules only: this redraws often, and must cost nothing
+            if HINDI_NO.search(text): intent = "rejected"
             if intent in ("not_interested", "rejected"): churned, booked = True, False
             elif intent in ("interested", "question"): churned = False
     if booked: return "Meeting booked"

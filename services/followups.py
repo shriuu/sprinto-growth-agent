@@ -30,7 +30,7 @@ def plan(company_id):
     if not sent or db.list_where("do_not_contact", domain=dom) or db.list_where("meetings", company_id=company_id, meeting_status="CONFIRMED"): return None
     if db.list_where("crm_log", company_id=company_id, outcome="no_reply"): return None
     inbound = [m for m in log if m["direction"] == "IN"]
-    first = "there"
+    first = f"{co['name']} team"
     emails = db.list_where("emails", company_id=company_id, order_by="email_id desc")
     ct = db.get("contacts", emails[0]["contact_id"]) if emails else None
     if ct and not ct["is_simulated"]: first = ct["name"].split()[0]

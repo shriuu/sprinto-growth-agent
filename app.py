@@ -14,6 +14,8 @@ except Exception:
 
 from utils import config
 import live_page
+import evals_view
+import clients_view
 import pages
 import pipeline_view
 import report_view
@@ -105,12 +107,12 @@ def pipeline_rows():
 
 
 # ───────────────────────── navigation
-st.sidebar.markdown("### Sprinto Growth")
+st.sidebar.markdown("<div class='brand'><span>S</span><div><b>Sprinto Growth</b><small>Outreach agent</small></div></div>", unsafe_allow_html=True)
 st.markdown(live_page.BASE_CSS, unsafe_allow_html=True)
 # in the order the work happens: run it, then look at companies, replies, calls and the totals
-MENU = {"Live": "Live", "Companies": "1 · Companies", "Intent": "2 · Replies", "Calendar": "3 · Calls", "Dashboard": "4 · Report",
-        "Disagreement": "Disagreement", "Cost": "Cost"}
-page = st.sidebar.radio("Menu", list(MENU), format_func=MENU.get, key="nav", label_visibility="collapsed")
+MENU = {"Live": ("bolt", "Live"), "Companies": ("domain", "Companies"), "Intent": ("forum", "Replies"), "Clients": ("handshake", "Clients"),
+        "Calendar": ("event", "Calls"), "Dashboard": ("bar_chart", "Report"), "Disagreement": ("rule", "Disagreement"), "Cost": ("payments", "Cost"), "Evals": ("task_alt", "Evals")}
+page = st.sidebar.radio("Menu", list(MENU), format_func=lambda k: f':material/{MENU[k][0]}: {MENU[k][1]}', key="nav", label_visibility="collapsed")
 st.sidebar.markdown(f"<p class='muted' style='margin-top:2rem'>"
                     f"Email {'connected' if mailbox.configured() else 'not connected'}</p>", unsafe_allow_html=True)
 if "flash" in st.session_state: st.toast(st.session_state.pop("flash"))
@@ -186,4 +188,4 @@ def companies():
     st.markdown("<p class='muted'>Review and send the email on the Live page.</p>", unsafe_allow_html=True)
 
 
-{"Live": live_page.render, "Intent": pages.intent, "Calendar": pages.calendar, "Disagreement": pages.disagreement, "Cost": pages.cost, "Dashboard": dashboard, "Companies": companies}[page]()
+{"Live": live_page.render, "Intent": pages.intent, "Calendar": pages.calendar, "Disagreement": pages.disagreement, "Cost": pages.cost, "Dashboard": dashboard, "Companies": companies, "Clients": clients_view.render, "Evals": evals_view.render}[page]()

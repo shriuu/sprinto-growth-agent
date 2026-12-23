@@ -65,7 +65,7 @@ def _deterministic(text):
     return cat, why, mixed
 
 
-def _actions(cat, fu_date, name="there"):
+def _actions(cat, fu_date, name="team"):
     sr = {
         "INTERESTED": f"Hi {name}, great to hear. I can offer a few 30-minute slots on weekdays between 10:00 and 19:00 IST. Which of these works best?",
         "REQUEST FOR INFORMATION": f"Hi {name}, thanks for asking. [Answer their specific question / attach the relevant material.] Happy to walk through it on a 30-minute call if useful.",
@@ -142,6 +142,8 @@ def classify_reply(reply_text, today=None, use_model=True):
         else: intent, cat = "not_interested", "NOT INTERESTED"
     elif re.search(r"(?:send|share|propose|suggest)\s+(?:me |us |over )?(?:some |a few |your |the )?(?:times|slots|time options)|(?:send|share|suggest|propose)\s+(?:me |us )?a (?:slot|time)\b|\b(?:i'?m|i am|we'?re|we are)\s+(?:very |definitely |certainly )?(?:interested in (?:discuss|meet|chat|talk|connect|learn|explor)|keen (?:to|on) (?:meet|discuss|chat|talk|connect|learn|explor))|please (?:schedule|book|set)|(?:schedule|book|set(?: up)?) (?:something|some time|a (?:quick |short |30.?min(?:ute)? )?(?:call|time|slot|meeting))|set (?:it|something) up|(?:find|pick|arrange|try) (?:another|a new|a different) (?:time|day|slot)", t) \
             and not re.search(DECLINE_RX + r"|can'?t|cannot|won'?t|don'?t", t): intent, cat = "interested", "INTERESTED"    # asking to be booked outranks a busy preamble
+    elif re.search(r"\b(?:can|could|shall) (?:we|you) (?:please )?(?:arrange|schedule|set up|book|fix|organi[sz]e) (?:a |an )?(?:quick |short |30.?min(?:ute)? )?(?:call|meeting|demo|chat)\b", t) \
+            and not re.search(DECLINE_RX + r"|next (?:quarter|year)|later this year", t): intent, cat = "interested", "INTERESTED"    # asking for a meeting outranks "busy"
     elif re.search(r"keep (?:your |this |these )?(?:details|info(?:rmation)?|e-?mail|note|name|you)\b.{0,20}(?:on file|in mind|handy)|keep (?:you|this) (?:on file|in mind)|for future reference|just in case", t) \
             and not re.search(DECLINE_RX, t): intent, cat = "maybe", "FOLLOW UP LATER"    # a door left open is not a no
     elif re.search(r"\b(?:i'?d|i would|we'?d|we would) (?:love|like|be happy) to (?:connect|meet|chat|discuss|talk)|value in (?:a )?(?:meeting|connecting|a (?:call|chat|conversation))", t) \

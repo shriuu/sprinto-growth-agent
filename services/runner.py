@@ -1,5 +1,6 @@
 """The live run, in the background: score every company first, then contacts and drafts for the ones that fit."""
 import threading
+from datetime import datetime, timezone
 from concurrent.futures import ThreadPoolExecutor
 from database import db
 from services import mailbox, tavily_service, gemini_service
@@ -9,7 +10,7 @@ TARGETS = ["geordie.ai", "zenskar.com", "cargofy.com", "openstatus.dev", "exafor
            "dub.co", "plain.com", "mintlify.com", "cal.com", "resend.com", "posthog.com", "supabase.com", "trigger.dev", "workos.com", "railway.com"]
 MIN_FITS = 5
 MIN_NEW = 5          # companies a live search should add on top of the typed list
-STATE = {"running": False, "phase": "", "total": 0, "done": 0, "found": []}
+STATE = {"running": False, "phase": "", "total": 0, "done": 0, "found": [], "last": None}
 _LOCK = threading.Lock()
 
 
@@ -68,6 +69,7 @@ def start(urls=TARGETS, wait=False, find=False):
     with _LOCK:
         if STATE["running"]: return False
         STATE.update(running=True, phase="Scoring", total=len(urls), done=0, found=[])
+        STATE["last"] = {"started": datetime.now(timezone.utc), "finished": None, "error": None, "researched": 0, "new": 0, "fit": 0, "dropped": 0, "failed": 0, "drafts": 0}
 
     def work():
         note = lambda text: mailbox.log(0, text)
@@ -90,10 +92,18 @@ def start(urls=TARGETS, wait=False, find=False):
                 sites += more; STATE["total"] += len(more)
                 with ThreadPoolExecutor(3) as pool: fits += [x for x in pool.map(score, more) if x]
             fits.sort(reverse=True)
+            STATE["last"].update(researched=len(sites), new=len(STATE["found"]), fit=len(fits), dropped=len(sites) - len(fits))
             mailbox.log(0, f"Scoring finished: {len(fits)} of {len(sites)} fit. Finding contacts and drafting, best score first")
             STATE.update(phase="Drafting", total=len(fits), done=0)
+            before = db.count("emails")
             for _, cid in fits: draft(cid)
-        finally: STATE.update(running=False, phase="")
+            STATE["last"]["drafts"] = db.count("emails") - before
+        except Exception as e:
+            STATE["last"]["error"] = type(e).__name__
+            raise
+        finally:
+            STATE["last"]["finished"] = datetime.now(timezone.utc)
+            STATE.update(running=False, phase="")
     if wait: work()
     else: threading.Thread(target=work, daemon=True).start()
     return True

@@ -22,26 +22,40 @@ html,body,[data-testid="stAppViewContainer"],button,input,textarea{font-family:'
 h1,h2,h3{font-family:'Plus Jakarta Sans',sans-serif!important;letter-spacing:-.02em;color:#10302b}
 h1{font-weight:800!important}
 [data-testid="stMain"] h3{border-left:5px solid #0f766e;padding-left:.7rem!important;margin-top:1.2rem}
-[data-testid="stSidebar"] [role="radiogroup"] label{padding:.4rem .6rem;border-radius:8px;width:100%}
-[data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked){background:#0f766e}
+[data-testid="stSidebar"] [role="radiogroup"]{gap:.15rem;width:100%}
+[data-testid="stSidebar"] [role="radiogroup"] label{position:relative;padding:.55rem .7rem;border-radius:10px;width:100%;margin:0;border:1px solid transparent}
+[data-testid="stSidebar"] [role="radiogroup"] div,[data-testid="stSidebar"] [role="radiogroup"] label{width:100%}
+[data-testid="stSidebar"] [role="radiogroup"] label p{font-weight:600;font-size:.92rem}
+[data-testid="stSidebar"] [role="radiogroup"] label:hover{background:rgba(255,255,255,.08)}
+[data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked){background:#fff;box-shadow:0 8px 18px -10px #000}
+[data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked) p,[data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked) span{color:#10302b!important}
+[data-testid="stSidebar"] [role="radiogroup"]>div:nth-child(2),[data-testid="stSidebar"] [role="radiogroup"]>div:nth-child(7){margin-top:2rem;position:relative}
+[data-testid="stSidebar"] [role="radiogroup"]>div:nth-child(2)::before,[data-testid="stSidebar"] [role="radiogroup"]>div:nth-child(7)::before{position:absolute;left:.2rem;top:-1.4rem;font-size:.66rem;font-weight:800;letter-spacing:.14em;color:#7fbfb2}
+[data-testid="stSidebar"] [role="radiogroup"]>div:nth-child(2)::before{content:"PIPELINE"}
+[data-testid="stSidebar"] [role="radiogroup"]>div:nth-child(7)::before{content:"CHECKS"}
+.brand{display:flex;gap:.6rem;align-items:center;margin-bottom:.8rem}.brand span{display:flex;align-items:center;justify-content:center;width:2.2rem;height:2.2rem;border-radius:11px;background:#2dd4bf;color:#10302b;font-weight:800;font-size:1.2rem}
+.brand b{display:block;color:#fff;font-size:.98rem;line-height:1.2}.brand small{color:#9fd0c6;font-size:.72rem}
 [data-testid="stMetricLabel"] *{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;font-weight:600}
 [data-testid="stMetric"]{background:#fff;border:1px solid #dbe1ee!important;border-top:4px solid #0f766e!important;border-radius:12px;box-shadow:0 6px 18px -12px #33406b}
 [class*="st-key-card_"]{background:#fff;border:1px solid #dbe1ee!important;border-top:4px solid #0f766e!important;border-radius:14px;box-shadow:0 10px 28px -18px #33406b}
 .st-key-card_review{border-top-color:#ea580c!important}.st-key-card_counters{border-top-color:#b45309!important}
 .st-key-card_thread{border-top-color:#2563eb!important}.st-key-card_read{border-top-color:#9333ea!important}
 .st-key-card_log{border-top-color:#64748b!important}.st-key-card_meet{border-top-color:#059669!important}.st-key-card_score{border-top-color:#dc2626!important}
+[class*="st-key-card_"]{margin-bottom:1.1rem}
+[data-testid="stMain"] h3{background:#10302b;color:#fff!important;border-radius:10px;padding:.55rem .9rem!important;margin-top:1.8rem}
+[data-testid="stMain"] h3 a{display:none}
 </style>"""
 CSS = "<style>" + FONTS + """
 .block-container{max-width:1400px;padding:2rem 2rem 3rem}
-[data-testid="stSidebar"]{min-width:190px!important;max-width:190px!important}
+[data-testid="stSidebar"]{min-width:215px!important;max-width:215px!important}
 .kicker{display:inline-block;background:#e6f4f1;color:#0f766e;border-radius:20px;padding:.3rem .9rem;text-transform:uppercase;letter-spacing:.12em;font-size:.72rem;font-weight:700}
 .hero{font-size:2.7rem;line-height:1.15;font-weight:800;margin:.6rem 0 .2rem;color:#10302b;letter-spacing:-.03em}
 .hl{color:#0f766e}
 .lede{color:#55607d;max-width:46rem;margin-bottom:.9rem;font-size:1.05rem}
 .step{background:#10302b;color:#fff;border-radius:10px;padding:.6rem 1rem;font-size:.82rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;margin:1.2rem 0 .6rem}
-.h{font-weight:800;font-size:1.08rem;color:#10302b;border-bottom:1px solid #e6eaf4;padding-bottom:.55rem;margin-bottom:.65rem}
-.num{display:inline-flex;align-items:center;justify-content:center;width:1.6rem;height:1.6rem;border-radius:50%;background:#0f766e;color:#fff;font-size:.85rem;margin-right:.55rem}
-.n2 .num{background:#ea580c}.n3 .num{background:#b45309}.n4 .num{background:#2563eb}.n5 .num{background:#9333ea}.n6 .num{background:#64748b}.n7 .num{background:#059669}.n8 .num{background:#dc2626}
+.h{font-weight:800;font-size:1.08rem;color:#fff;background:#0f766e;border-radius:9px;padding:.65rem .8rem;margin-bottom:.8rem}
+.num{display:inline-flex;align-items:center;justify-content:center;width:1.6rem;height:1.6rem;border-radius:50%;background:#fff;color:#0f766e;font-size:.85rem;margin-right:.55rem}
+.st-key-card_companies{border:2px solid #0f766e!important}.st-key-card_review{border:2px solid #c2410c!important}.st-key-card_counters{border:2px solid #92400e!important}.st-key-card_conv{border:2px solid #1d4ed8!important}.st-key-card_thread{border:2px solid #1d4ed8!important}.st-key-card_read{border:2px solid #7e22ce!important}.st-key-card_log{border:2px solid #334155!important}.st-key-card_meet{border:2px solid #047857!important}.st-key-card_score{border:2px solid #b91c1c!important}.h.n1{background:#0f766e}.h.n1 .num{color:#0f766e}.h.n2{background:#c2410c}.h.n2 .num{color:#c2410c}.h.n3{background:#92400e}.h.n3 .num{color:#92400e}.h.n4{background:#1d4ed8}.h.n4 .num{color:#1d4ed8}.h.n5{background:#7e22ce}.h.n5 .num{color:#7e22ce}.h.n6{background:#334155}.h.n6 .num{color:#334155}.h.n7{background:#047857}.h.n7 .num{color:#047857}.h.n8{background:#b91c1c}.h.n8 .num{color:#b91c1c}
 .muted{color:#6b748f;font-size:.82rem}
 table.t{width:100%;border-collapse:collapse;font-size:.83rem}.t th{text-align:left;color:#4a5578;background:#f1f3fb;font-weight:700;font-size:.68rem;text-transform:uppercase;letter-spacing:.08em;border-bottom:2px solid #c9d0e6;padding:.45rem .5rem}
 .t td{border:none;border-bottom:1px solid #e9ecf5;padding:.65rem .5rem;vertical-align:top;overflow-wrap:anywhere}.t tr,.t th{border:none}
@@ -52,7 +66,7 @@ table.t{width:100%;border-collapse:collapse;font-size:.83rem}.t th{text-align:le
 .tile.hot{background:#fff4e2;border-color:#f3ddb4}.tile b{font-size:2.3rem;font-weight:800;display:block;line-height:1.15;color:#10302b}.tile span{color:#4a5578;font-size:.76rem;font-weight:600}
 .fun{display:grid;grid-template-columns:7rem 1fr 2rem;gap:.6rem;align-items:center;font-size:.8rem;margin:.42rem 0}.fun i{display:block;height:11px;background:#0f766e;border-radius:6px;transition:width .6s}
 .fun.last i{background:#059669}.fun b{text-align:right}
-.chip{display:inline-block;border-radius:20px;padding:.12rem .65rem;font-size:.73rem;font-weight:700}
+.chip{white-space:nowrap;display:inline-block;border-radius:20px;padding:.12rem .65rem;font-size:.73rem;font-weight:700}
 .g{background:#d5f2e3;color:#0b6b45}.b{background:#dbe7fd;color:#1d46a8}.y{background:#fdeec2;color:#7a5200}.n{background:#e9ecf4;color:#434c66}.r{background:#fbdcd8;color:#a1201a}.demo{background:#fdeec2;color:#7a5200;font-size:.64rem;white-space:nowrap}
 .msg{border-left:5px solid #2563eb;border-radius:10px;background:#eaf1ff;padding:.65rem .9rem;margin:0 2.2rem .7rem 0;font-size:.86rem}
 .msg.in{border-left:none;border-right:5px solid #059669;background:#e6f6ef;margin:0 0 .7rem 2.2rem}
@@ -82,6 +96,11 @@ def safe(text):
 
 def fit_companies():
     return [c for c in db.list_where("companies", order_by="qualification_score desc") if c["qualification_status"] in (qa.FIT, qa.REVIEW) and c["research_status"] != "FAILED" and (c["qualification_score"] or 0) >= qa.REVIEW_AT]
+
+
+def newest_first():
+    """The fit companies with the latest arrivals on top."""
+    return sorted(fit_companies(), key=lambda c: c["company_id"], reverse=True)
 
 
 def why(co):
@@ -198,28 +217,31 @@ def new_from_search():
 def companies_panel():
     head(1, "ICP-fit companies")
     rows = []
-    chosen = selection.current([c["company_id"] for c in fit_companies()])
-    for co in fit_companies():
+    chosen = selection.current([c["company_id"] for c in newest_first()])
+    from services.scraper import domain_of
+    found = {domain_of(u) for u in runner.STATE["found"]}
+    for co in newest_first():
+        new = " <span class='chip y'>New</span>" if domain_of(co["website"]) in found else ""
         emails = db.list_where("emails", company_id=co["company_id"], order_by="email_id desc")
         ct = db.get("contacts", emails[0]["contact_id"]) if emails else None
         real = ct and not ct["is_simulated"]
         addr = ct["email"] if real and ct["email"] != mailbox.RECIPIENT else ""
         mark = " class='sel'" if co["company_id"] == chosen else ""
-        rows.append(f"<tr{mark}><td><span class='co'>{E(co['name'])}</span><br><span class='score'>{co['qualification_score'] or 0:.0f}</span><br><span class='muted'>Added {added_at(co['created_at'])}</span></td><td>{why(co)}</td>"
+        rows.append(f"<tr{mark}><td><span class='co'>{E(co['name'])}</span>{new}<br><span class='score'>{co['qualification_score'] or 0:.0f}</span><br><span class='muted'>Added {added_at(co['created_at'])}</span></td><td>{why(co)}</td>"
                     f"<td>{E(ct['name']) if real else 'No named contact'}</td><td>{E(ct['designation']) if real else ''}</td>"
                     f"<td>{E(addr) or 'not found by Hunter'}</td></tr>")
     body = "".join(rows) or "<tr><td colspan=5 class='muted'>No companies yet. Start a run.</td></tr>"
     with st.container(height=470, border=False):
         st.markdown(f"<table class='t c'><tr><th>Company</th><th>Why it fits (with sources)</th><th>Contact</th><th>Designation</th><th>Email ID</th></tr>{body}</table>", unsafe_allow_html=True)
     new_from_search()
-    ids = [c["company_id"] for c in fit_companies() if db.list_where("emails", company_id=c["company_id"])]
+    ids = [c["company_id"] for c in newest_first() if db.list_where("emails", company_id=c["company_id"])]
     if ids != st.session_state.get("live_ids"):
         st.session_state["live_ids"] = ids; st.rerun(scope="app")
 
 
 def review_panel():
     head(2, "Review and send")
-    ids = [c["company_id"] for c in fit_companies() if db.list_where("emails", company_id=c["company_id"])]
+    ids = [c["company_id"] for c in newest_first() if db.list_where("emails", company_id=c["company_id"])]
     if runner.STATE["phase"] == "Scoring": st.markdown("<p class='muted'>Waiting for every company to be scored. Contacts and drafts come next.</p>", unsafe_allow_html=True); return
     if not ids: st.markdown("<p class='muted'>Drafts appear here once scoring is done.</p>", unsafe_allow_html=True); return
     cid = st.pills("Company", ids, format_func=lambda i: db.get("companies", i)["name"], label_visibility="collapsed", **selection.bind("live_pick", ids)) or selection.current(ids)
@@ -288,6 +310,24 @@ def found_table():
         body += (f"<tr><td><b>{E(c['name'])}</b><br><span class='muted'>{E(site)}</span></td><td>{source}</td>"
                  f"<td>{'–' if score is None else f'{score:.0f}'}</td><td>{result}</td></tr>")
     return f"<table class='t'><tr><th>Company</th><th>Found by</th><th>Score</th><th>Result</th></tr>{body}</table>"
+
+
+@st.fragment(run_every=2)
+def last_run():
+    """How the last run went, and what it found."""
+    last = runner.STATE["last"]
+    with st.container(border=True, key="card_lastrun"):
+        if not last:
+            st.markdown(f"**Last run:** none since the app started. Showing {db.count('companies')} starting companies, {len(fit_companies())} of them fit.")
+            return
+        at = last["started"].astimezone(IST).strftime("%d %b, %H:%M IST")
+        if runner.STATE["running"]: status, chip = f"Running: {progress_text()}", "y"
+        elif last["error"]: status, chip = f"Stopped with an error ({last['error']})", "r"
+        else: status, chip = f"Completed in {int((last['finished'] - last['started']).total_seconds())} seconds", "g"
+        st.markdown(f"**Last run:** started {at} &nbsp; <span class='chip {chip}'>{E(status)}</span>", unsafe_allow_html=True)
+        if runner.STATE["running"]: return
+        for col, (label, key) in zip(st.columns(5), (("Researched", "researched"), ("New from search", "new"), ("Fit", "fit"), ("Not fit", "dropped"), ("Drafts written", "drafts"))):
+            col.metric(label, last[key])
 
 
 @st.fragment(run_every=1)
@@ -439,6 +479,7 @@ def render():
             for k in ("live_ids", "company"): st.session_state.pop(k, None)
             st.rerun()
     headline()
+    last_run()
     run_log()
     left, right = st.columns([1.9, 1], gap="medium")
     with left.container(border=True, key="card_companies"): companies_panel()

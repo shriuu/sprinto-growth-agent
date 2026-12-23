@@ -9,7 +9,7 @@ from urllib.parse import urlencode
 
 from database import db
 from utils import config, prompts
-from services import gemini_service, calendar_service
+from services import gemini_service, calendar_service, language
 
 RECIPIENT = config.OUTBOUND_TO      # one address from settings; nothing in the app or a reply can change it
 MARK = "X-Sprinto-Agent"                    # on everything we send, so the agent never answers itself
@@ -138,13 +138,17 @@ def handle_reply(company_id, text, in_reply_to=None, msg_id=None, now=None, rece
         from services import scraper
         dom = scraper.domain_of(db.get("companies", company_id)["website"])
         hit = db.list_where("do_not_contact", domain=dom)
+        original, lang = text, language.detect(text)
+        if lang:
+            from agents import reply_agent as R
+            text = original if R.is_injection(original) else language.to_english(original) or original
         if hit and hit[0]["reason"] == "not interested":      # they declined, then wrote back asking: answer. A removal request never reopens.
             from agents import reply_agent as R
             if not R.is_injection(text) and R.classify_reply(text)["intent"] in ("interested", "question"):
                 db.delete("do_not_contact", hit[0]["dnc_id"]); hit = []
                 log(company_id, f"{_name(company_id)} wrote back, so the conversation is open again")
         blocked = bool(hit)                                                  # suppressed before this message arrived
-        row = dict(msg_id=msg_id, company_id=company_id, direction="IN", subject="", body=text, status="RECEIVED")
+        row = dict(msg_id=msg_id, company_id=company_id, direction="IN", subject="", body=original, status="RECEIVED")
         if received: row["created_at"] = received
         mail_id = db.insert("mail_log", **row)
         out = reply_graph.run_reply_agent(company_id, text, now=now)
@@ -158,7 +162,8 @@ def handle_reply(company_id, text, in_reply_to=None, msg_id=None, now=None, rece
                       "unclear": "Intent is not clear, so a person decides.", "referral": "Points to someone else.", "not_interested": "Declines. Closed and never contacted again.",
                       "rejected": "Asks to be removed. Suppressed permanently.", "out_of_office": "Automatic absence notice, not a rejection."}.get(intent, "")
         label = reply_agent.LABELS.get(intent, "Hesitant")
-        db.update("mail_log", mail_id, label=label, reason=reason, quote=reply_agent.deciding_words(text, intent))
+        if lang: reason = f"{reason} Written in {lang}; read through a translation.".strip()
+        db.update("mail_log", mail_id, label=label, reason=reason, quote=reply_agent.deciding_words(original, intent))
         log(company_id, f"Read {_name(company_id)} reply: {label}")
         sent_before = len([m for m in db.list_where("mail_log", company_id=company_id, direction="OUT")])
         prior = db.query("select subject, msg_id from mail_log where company_id=? and direction='OUT' order by mail_id desc limit 1", (company_id,))
@@ -188,6 +193,7 @@ def handle_reply(company_id, text, in_reply_to=None, msg_id=None, now=None, rece
         if not replies:
             body = _compose(company_id, text, out)
             if body: replies.append((body, None))
+        if lang: replies = [(language.back(b, lang), i) for b, i in replies]
         results = [send(company_id, subject, b, reply_to_id=thread, ics=i) for b, i in replies]
         if not replies:
             why = "out of office" if intent == "out_of_office" else "nothing to add"

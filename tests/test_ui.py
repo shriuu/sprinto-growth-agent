@@ -8,7 +8,7 @@ from streamlit.testing.v1 import AppTest
 from database import db
 from services import mailbox
 OUT = []; mailbox._smtp_send = lambda m: OUT.append(m)
-PAGES = ["Live", "Intent", "Calendar", "Disagreement", "Cost", "Dashboard", "Companies"]
+PAGES = ["Live", "Intent", "Calendar", "Disagreement", "Cost", "Dashboard", "Companies", "Clients", "Evals"]
 
 
 def go(at, page):
@@ -52,6 +52,10 @@ assert len(OUT) == 2
 go(at, "Live"); next(r for r in at.radio if r.key == "live_conv").set_value(db.list_where("mail_log", direction="OUT")[0]["company_id"]).run()
 assert any("Sounds interesting" in m.value for m in at.markdown)
 print("ok a reply is answered automatically")
+page = " ".join(m.value for m in go(at, "Clients").markdown)
+assert "Their last words" in page and "Sounds interesting" in page, page[:400]
+assert [m.value for m in at.metric if m.label == "Clients"] == ["1"]
+print("ok an interested prospect is listed under Clients")
 go(at, "Companies"); assert any(s.label == "Show scores from" for s in at.slider)
 go(at, "Calendar"); go(at, "Disagreement"); go(at, "Cost")
 go(at, "Disagreement"); assert any(m.label == "Average" for m in at.metric) and any(h.value == "Do not contact" for h in at.subheader)

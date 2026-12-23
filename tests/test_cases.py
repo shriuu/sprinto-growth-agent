@@ -151,3 +151,14 @@ check("45 employees: accepted, not rejected for size", not company(funding_stage
 check("headcount missing: flagged", any("headcount" in f for f in company(funding_stage="Series A")["flags"]))
 assert not FAILED, FAILED
 print("\nCASE CHECKS PASSED")
+from agents.reply_agent import classify_reply as _cr
+_busy = "Thank you for your follow-up. I'm quite busy these days, but I see the value in our discussion. Can we arrange a meeting for next week?"
+assert _cr(_busy, use_model=False)["intent"] == "interested", _cr(_busy, use_model=False)
+assert _cr("Busy now. Can we arrange a call next quarter?", use_model=False)["intent"] != "interested"
+print("ok busy but asking for a meeting is interested")
+from services import language as _L
+assert _L.detect("Aapka price kya hai?") == "Hinglish"
+assert not _L.detect("Can we set up a call? The first one works for me.") and not _L.detect("Hum, not sure. Kal is my colleague.")
+_L.gemini_service.generate = lambda *a, **k: "bina link"
+assert _L.back("See https://x.io at 15:30", "Hinglish") == "See https://x.io at 15:30"
+print("ok Hinglish is recognised; a translation that loses a link is not sent")
