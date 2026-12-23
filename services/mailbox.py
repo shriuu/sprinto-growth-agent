@@ -45,7 +45,7 @@ def send(company_id, subject, body, email_id=None, reply_to_id=None, ics=None, k
     if not configured(): return False, "Gmail is not connected (GMAIL_ADDRESS / GMAIL_APP_PASSWORD)"
     if _sent_last_hour() >= MAX_SENDS_PER_HOUR: return False, "Hourly send limit reached"
     if not TAG_RX.search(subject): subject = f"{subject} [SG-{company_id}]"
-    if kind != "outreach":      # a person already wrote and approved the first email; everything after is dressed here
+    if kind not in ("outreach", "manual"):      # a person already wrote and approved the first email, or this one; everything after is dressed here
         from services.letter import format_letter
         body = format_letter(company_id, body)
     m = EmailMessage()
@@ -70,7 +70,7 @@ def send(company_id, subject, body, email_id=None, reply_to_id=None, ics=None, k
         except Exception as e:
             out = (False, f"Send failed after {attempt} attempts, skipped: {type(e).__name__}")
     last_error = None if out[0] else out[1]
-    what = {"outreach": "Sent first email to", "followup": "Sent a follow-up to", "nudge": "Nudged"}.get(kind, "Replied to")
+    what = {"outreach": "Sent first email to", "manual": "Sent your email to", "followup": "Sent a follow-up to", "nudge": "Nudged"}.get(kind, "Replied to")
     log(company_id, f"{what} {_name(company_id)}" if out[0] else f"Could not send to {_name(company_id)}; skipped after retries")
     db.insert("mail_log", msg_id=mid, company_id=company_id, email_id=email_id, direction="OUT", subject=subject, body=body, status=status, kind=kind)
     return out

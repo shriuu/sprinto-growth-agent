@@ -4,6 +4,7 @@ from datetime import datetime
 import pandas as pd
 import json
 import streamlit as st
+from services import compose
 
 import live_page as L
 from agents import outreach_agent, reply_graph
@@ -45,9 +46,31 @@ def scoring(ids):
     st.markdown(f"<table class='t'><tr><th>Company</th>{heads}<th>Total<br>/100</th><th>Evidence<br>confidence</th></tr>{body}</table>", unsafe_allow_html=True)
 
 
+def compose_box():
+    """Draft a mail to any company, edit it, send it."""
+    cos = {c["company_id"]: c["name"] for c in db.list_where("companies", order_by="qualification_score desc")}
+    if not cos: return
+    with st.expander("Draft a mail", icon=":material/edit:"):
+        cid = st.selectbox("To company", list(cos), format_func=cos.get, key="mail_company")
+        subject_key, body_key = f"mail_subject_{cid}", f"mail_body_{cid}"
+        st.session_state.setdefault(subject_key, compose.subject_for(cid))
+        st.session_state.setdefault(body_key, "")
+        if st.button("Write draft", key="mail_write"):
+            text = compose.draft(cid)
+            if text: st.session_state[body_key] = text
+            else: st.warning("No model available. Write it yourself below.")
+        st.text_input("Subject", key=subject_key)
+        st.text_area("Message", key=body_key, height=220)
+        st.markdown(f"<span class='muted'>Goes to {E(mailbox.RECIPIENT)}</span>", unsafe_allow_html=True)
+        if st.button("Send", type="primary", key="mail_send", disabled=not st.session_state[body_key].strip()):
+            ok, msg = compose.send(cid, st.session_state[subject_key], st.session_state[body_key])
+            (st.success if ok else st.error)(msg)
+
+
 def intent():
     st.markdown(L.CSS, unsafe_allow_html=True)
     st.title("Replies")
+    compose_box()
     rows = intent_rows()
     fit = {c["company_id"] for c in L.fit_companies()}
     fits = [r["Score"] for r in rows if r["id"] in fit]
@@ -56,8 +79,8 @@ def intent():
     b.metric("Fit, writing to them", len(fits), border=True)
     c.metric("Dropped", len(rows) - len(fits), border=True)
     d.metric("Average fit score", f"{sum(fits) / len(fits):.0f}" if fits else "–", border=True)
-    everything = st.toggle("Include companies we are not writing to")
-    rows = [r for r in rows if everything or r["id"] in fit or r["Intent"] not in ("Not emailed",)]
+    everything = st.toggle("Include companies not emailed yet")
+    rows = [r for r in rows if everything or r["Intent"] != "Not emailed"]
     present = [i for i in INTENTS if any(r["Intent"] == i for r in rows)]
     pick = st.pills("Intent", ["All"] + present, default="All", format_func=lambda i: f"{i} ({len(rows) if i == 'All' else sum(r['Intent'] == i for r in rows)})", label_visibility="collapsed") or "All"
     shown = [r for r in rows if pick in ("All", r["Intent"])]
@@ -73,7 +96,7 @@ def calendar():
     with st.container(border=True, key="card_calendar"): L.call_calendar()
     st.subheader("Booked calls")
     meets = db.list_where("meetings", meeting_status="CONFIRMED", order_by="start_time")
-    if not meets: st.markdown("<p class='muted'>None booked yet. The prospect can also cancel or move a call just by replying.</p>", unsafe_allow_html=True)
+    if not meets: st.markdown("<p class='muted'>None booked yet.</p>", unsafe_allow_html=True)
     for m in meets:
         co = db.get("companies", m["company_id"])
         a, b, c = st.columns([4, 1, 1])
@@ -134,7 +157,7 @@ def disagreement():
     st.title("Disagreement")
     st.markdown("How much a person changed the agent's draft before sending. **0** = sent as written. **1** = rejected.")
     rows = db.list_where("corrections", order_by="correction_id desc")
-    if not rows: st.info("No drafts reviewed yet. On the Live tab, edit a draft before you send it, or reject it, and it shows up here."); do_not_contact(); return
+    if not rows: st.info("No drafts reviewed yet."); do_not_contact(); return
     vals = [(r["disagreement"] or 0) / 100 for r in rows]
     a, b, c, d = st.columns(4)
     a.metric("Average", f"{sum(vals) / len(vals):.2f}", border=True)
@@ -148,7 +171,7 @@ def disagreement():
         what = {"APPROVED_UNTOUCHED": "sent as written", "EDITED": "edited", "REJECTED": "rejected"}.get(r["decision"], r["decision"])
         with st.expander(f"{co['name'] if co else 'Company'} · {v:.2f} · {what}", expanded=r["decision"] == "EDITED"):
             if r["decision"] == "EDITED": st.markdown(_diff(r["generated_body"], r["final_body"]), unsafe_allow_html=True)
-            else: st.markdown("<p class='muted'>Not changed, so there is nothing to compare. The email is on the Live page.</p>", unsafe_allow_html=True)
+            else: st.markdown("<p class='muted'>Sent without changes.</p>", unsafe_allow_html=True)
     do_not_contact()
 
 
@@ -175,4 +198,3 @@ def cost():
     c.metric("Per call booked", f"${total / meetings:.4f}" if meetings else "–", border=True)
     if rows: st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
     else: st.markdown("<p class='muted'>Nothing used since the app last started.</p>", unsafe_allow_html=True)
-    st.caption("Counted since the app last started. Gmail and Google Calendar have no charge at this volume.")

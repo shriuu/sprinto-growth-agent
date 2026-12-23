@@ -41,7 +41,7 @@ for page, key in (("Companies", "open"),):
     go(at, page)
     assert next(s for s in at.selectbox if s.key == key).value == want, (page, key)
 print("ok the company chosen on the live page is selected on every screen")
-assert any(m.label == "Researched" and int(m.value) >= 3 for m in go(at, "Dashboard").metric)
+assert any(m.label == "Companies found" and int(m.value) >= 3 for m in go(at, "Dashboard").metric)
 go(at, "Live")
 [b for b in at.button if b.label == "Approve and send"][0].click().run()
 assert not at.exception, at.exception
@@ -65,7 +65,7 @@ assert any("Needs your action" in m.value for m in at.markdown)
 [b for b in at.button if b.label == "Done"][0].click().run()
 assert not at.exception and not handoff.items(), handoff.items()
 print("ok a hand-off appears under Needs your action and clears")
-go(at, "Calendar"); assert next(s for s in at.selectbox if s.key == "cal_week").options[0] == "Next five working days"
+go(at, "Calendar"); assert next(s for s in at.selectbox if s.key == "cal_week").options[0] == "Next 5 working days"
 print("ok the calendar has a week dropdown")
 go(at, "Companies"); assert any(s.label == "Show scores from" for s in at.slider)
 go(at, "Calendar"); go(at, "Disagreement"); go(at, "Cost")
@@ -85,3 +85,17 @@ assert _strength == "none" and "No evidence" in _body
 _b2, _s2 = pipeline_view.proof("cloud_native_stack", [{"status": "FOUND", "parameter": "cloud_native", "confidence": 0.7, "evidence_text": "<b>AWS</b>", "source_url": "https://a.io"}])
 assert _s2 == "single source" and "<b>AWS" not in _b2
 print("ok evidence is shown as found, and escaped")
+
+# Draft a mail from Replies: nothing leaves without Send, and a blank one cannot be sent
+go(at, "Intent")
+assert any(s.key == "mail_company" for s in at.selectbox)
+assert next(b for b in at.button if b.key == "mail_send").disabled
+from services import compose
+assert compose.send(db.list_where("companies")[0]["company_id"], "Hi", "  ")[0] is False
+print("ok a mail can be drafted from Replies")
+
+# after its first email a company leaves the fit list
+import live_page as _LP
+_sent = {m["company_id"] for m in db.list_where("mail_log", direction="OUT", status="SENT")}
+assert _sent and not _sent & {c["company_id"] for c in _LP.to_email()}, _sent
+print("ok an emailed company leaves the ICP-fit list")

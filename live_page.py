@@ -75,8 +75,8 @@ table.t{width:100%;border-collapse:collapse;font-size:.83rem}.t th{text-align:le
 .fun.last i{background:#059669}.fun b{text-align:right}
 .chip{white-space:nowrap;display:inline-block;border-radius:20px;padding:.12rem .65rem;font-size:.73rem;font-weight:700}
 .g{background:#d5f2e3;color:#0b6b45}.b{background:#dbe7fd;color:#1d46a8}.y{background:#fdeec2;color:#7a5200}.n{background:#e9ecf4;color:#434c66}.r{background:#fbdcd8;color:#a1201a}.demo{background:#fdeec2;color:#7a5200;font-size:.64rem;white-space:nowrap}
-.msg{border-left:5px solid #2563eb;border-radius:10px;background:#eaf1ff;padding:.65rem .9rem;margin:0 2.2rem .7rem 0;font-size:.86rem}
-.msg.in{border-left:none;border-right:5px solid #059669;background:#e6f6ef;margin:0 0 .7rem 2.2rem}
+.msg{border-right:5px solid #2563eb;border-radius:10px;background:#eaf1ff;padding:.65rem .9rem;margin:0 0 .7rem 2.2rem;font-size:.86rem}
+.msg.in{border-right:none;border-left:5px solid #059669;background:#e6f6ef;margin:0 2.2rem .7rem 0}
 .msg small{display:flex;justify-content:space-between;color:#1d46a8;font-weight:700;margin-bottom:.25rem}.msg.in small{color:#0b6b45}
 .journey{display:flex;gap:.6rem;margin:.2rem 0 .7rem}.journey div{flex:1;background:#fff;border:1px solid #dbe1ee;border-top:5px solid #c9d0e6;border-radius:12px;padding:.55rem .8rem;font-size:.8rem;color:#6b748f}
 .journey div b{display:block;font-size:1.1rem;font-weight:800;color:#10302b}.journey .done{border-top-color:#059669}.journey .now{border-top-color:#ea580c;background:#fff5ee}.journey .now b{color:#c2410c}
@@ -108,6 +108,12 @@ def fit_companies():
 def newest_first():
     """The fit companies with the latest arrivals on top."""
     return sorted(fit_companies(), key=lambda c: c["company_id"], reverse=True)
+
+
+def to_email():
+    """Fit companies not written to yet. After the first email a company moves to Replies."""
+    sent = {m["company_id"] for m in db.list_where("mail_log", direction="OUT", status="SENT")}
+    return [c for c in newest_first() if c["company_id"] not in sent]
 
 
 def why(co):
@@ -146,9 +152,9 @@ def journey_state():
 def headline():
     n, total = len(fit_companies()), len(db.list_where("companies"))
     st.markdown(f"<div class='hero'>List of companies</div><div class='lede'>{n} fit, picked from {total} researched.</div>", unsafe_allow_html=True)
-    steps, now, todo = journey_state()
+    steps, now, _ = journey_state()
     st.markdown("<div class='journey'>" + "".join(f"<div class='{'now' if i == now else 'done' if i < now else ''}'><b>{i + 1}. {a}</b>{b}</div>" for i, (a, b) in enumerate(steps))
-                + f"</div><div class='next'><b>Next:</b> {E(todo)}</div>", unsafe_allow_html=True)
+                + "</div>", unsafe_allow_html=True)
 
 
 @st.cache_data(ttl=60, show_spinner=False)
@@ -187,18 +193,20 @@ def slot_grid(days, now, meetings, busy, names):
 
 
 @st.fragment(run_every=5)
-def week_options(now, meetings, n=8):
-    """{label: the five weekdays shown}. Weeks with a booked call are always offered, however far ahead."""
+def week_options(now, meetings):
+    """{label: the five weekdays shown}: the coming two weeks, plus any later week with a booked call."""
     monday = now.date() - timedelta(days=now.weekday())
-    weeks = {monday + timedelta(weeks=i) for i in range(1, n)}
     booked = {}
     for m in meetings:
         d = datetime.fromisoformat(m["start_time"]).date()
         if m["meeting_status"] == "CONFIRMED" and d >= now.date():
-            start = d - timedelta(days=d.weekday()); weeks.add(start); booked[start] = booked.get(start, 0) + 1
-    out = {"Next five working days": call_days(now)}
-    for start in sorted(w for w in weeks if w > monday):
-        label = f"Week of {start:%d %b %Y}" + (f" · {booked[start]} booked" if start in booked else "")
+            start = d - timedelta(days=d.weekday()); booked[start] = booked.get(start, 0) + 1
+    span = lambda start: f"{start:%d %b} to {start + timedelta(days=4):%d %b}"
+    calls = lambda start: f"  ({booked[start]} call{'s' if booked[start] > 1 else ''} booked)" if start in booked else ""
+    out = {"Next 5 working days": call_days(now)}
+    near = {monday + timedelta(weeks=1): "Next week", monday + timedelta(weeks=2): "In 2 weeks"}
+    for start in sorted(set(near) | {w for w in booked if w > monday}):
+        label = f"{near.get(start, 'Later')}: {span(start)}{calls(start)}"
         out[label] = [start + timedelta(days=i) for i in range(5)]
     return out
 
@@ -207,7 +215,7 @@ def call_calendar():
     now = datetime.now(IST)
     meetings = [m for m in db.list_where("meetings") if m["meeting_status"] in ("CONFIRMED", "PROPOSED")]
     weeks = week_options(now, meetings)
-    pick = st.selectbox("Show", list(weeks), key="cal_week")
+    pick = st.selectbox("Which week", list(weeks), key="cal_week")
     days = weeks.get(pick) or call_days(now)
     first = datetime(days[0].year, days[0].month, days[0].day, tzinfo=IST)
     last = datetime(days[-1].year, days[-1].month, days[-1].day, tzinfo=IST) + timedelta(days=1)
@@ -216,7 +224,7 @@ def call_calendar():
     names = {c["company_id"]: c["name"] for c in db.list_where("companies")}
     heads = "".join(f"<th>{d:%a %d %b}</th>" for d in days)
     body = "".join(f"<tr><td class='tm'>{t}</td>" + "".join(f"<td class='{c}'>{E(x)}</td>" for c, x in cells) + "</tr>" for t, cells in slot_grid(days, now, meetings, busy, names))
-    st.markdown(f"<p class='muted'>30-minute calls, IST. {'Busy times come from your Google Calendar.' if real else 'Google Calendar is not connected, so only calls booked here are shown.'}</p>"
+    st.markdown(f"<p class='muted'>30-minute calls, IST{'' if real else ' · Google Calendar not connected'}</p>"
                 f"<table class='cal'><tr><th></th>{heads}</tr>{body}</table>", unsafe_allow_html=True)
 
 
@@ -241,10 +249,10 @@ def new_from_search():
 def companies_panel():
     head(1, "ICP-fit companies")
     rows = []
-    chosen = selection.current([c["company_id"] for c in newest_first()])
+    chosen = selection.current([c["company_id"] for c in to_email()])
     from services.scraper import domain_of
     found = {domain_of(u) for u in runner.STATE["found"]}
-    for co in newest_first():
+    for co in to_email():
         new = " <span class='chip y'>New</span>" if domain_of(co["website"]) in found else ""
         emails = db.list_where("emails", company_id=co["company_id"], order_by="email_id desc")
         ct = db.get("contacts", emails[0]["contact_id"]) if emails else None
@@ -254,20 +262,20 @@ def companies_panel():
         rows.append(f"<tr{mark}><td><span class='co'>{E(co['name'])}</span>{new}<br><span class='score'>{co['qualification_score'] or 0:.0f}</span><br><span class='muted'>Added {added_at(co['created_at'])}</span></td><td>{why(co)}</td>"
                     f"<td>{E(ct['name']) if real else 'No named contact'}</td><td>{E(ct['designation']) if real else ''}</td>"
                     f"<td>{E(addr) or 'not found by Hunter'}</td></tr>")
-    body = "".join(rows) or "<tr><td colspan=5 class='muted'>No companies yet. Start a run.</td></tr>"
+    body = "".join(rows) or "<tr><td colspan=5 class='muted'>No company waiting for a first email.</td></tr>"
     with st.container(height=470, border=False):
         st.markdown(f"<table class='t c'><tr><th>Company</th><th>Why it fits (with sources)</th><th>Contact</th><th>Designation</th><th>Email ID</th></tr>{body}</table>", unsafe_allow_html=True)
     new_from_search()
-    ids = [c["company_id"] for c in newest_first() if db.list_where("emails", company_id=c["company_id"])]
+    ids = [c["company_id"] for c in to_email() if db.list_where("emails", company_id=c["company_id"])]
     if ids != st.session_state.get("live_ids"):
         st.session_state["live_ids"] = ids; st.rerun(scope="app")
 
 
 def review_panel():
     head(2, "Review and send")
-    ids = [c["company_id"] for c in newest_first() if db.list_where("emails", company_id=c["company_id"])]
-    if runner.STATE["phase"] == "Scoring": st.markdown("<p class='muted'>Waiting for every company to be scored. Contacts and drafts come next.</p>", unsafe_allow_html=True); return
-    if not ids: st.markdown("<p class='muted'>Drafts appear here once scoring is done.</p>", unsafe_allow_html=True); return
+    ids = [c["company_id"] for c in to_email() if db.list_where("emails", company_id=c["company_id"])]
+    if runner.STATE["phase"] == "Scoring": st.markdown("<p class='muted'>Scoring companies…</p>", unsafe_allow_html=True); return
+    if not ids: st.markdown("<p class='muted'>No draft waiting.</p>", unsafe_allow_html=True); return
     cid = st.pills("Company", ids, format_func=lambda i: db.get("companies", i)["name"], label_visibility="collapsed", **selection.bind("live_pick", ids)) or selection.current(ids)
     selection.refresh_if_changed()
     em = db.list_where("emails", company_id=cid, order_by="email_id desc")[0]
@@ -275,8 +283,8 @@ def review_panel():
     st.markdown(f"<span class='muted'>To</span><br><b>{mailbox.RECIPIENT}</b>", unsafe_allow_html=True)
     subj = st.text_input("Subject", em["subject"], key=f"ls{k}", disabled=sent)
     body = st.text_area("Message", em["body"], height=170, key=f"lb{k}", disabled=sent)
-    if sent: st.success("Sent. The reply will appear below."); return
-    if em["approval_status"] == "REJECTED": st.warning("Rejected. Edit it and send, or leave it.")
+    if sent: st.success("Sent."); return
+    if em["approval_status"] == "REJECTED": st.warning("Rejected.")
     elif st.button("Reject draft", key=f"lrej{k}", width="stretch"): outreach_agent.reject_email(k, "rejected on the live page"); st.rerun()
     try:
         if st.button("Approve and send", type="primary", key=f"lsend{k}", disabled=not mailbox.configured(), width="stretch"):
@@ -346,7 +354,6 @@ def run_controls():
             runner.stop(); st.rerun()
         return
     with st.popover("New run", width="stretch"):
-        st.write("Researches these sites. Everything already here is kept, and no company gets a second first email.")
         sites = st.text_area("Websites, one per line", "\n".join(runner.TARGETS), height=200)
         find = st.checkbox("Also search Tavily for more companies", value=tavily_service.available(), disabled=not tavily_service.available(),
                            help=None if tavily_service.available() else "Add TAVILY_API_KEY to use this.")
@@ -365,13 +372,12 @@ def actions():
     handed = handoff.items()
     with st.container(border=True, key="card_actions"):
         st.markdown(f"<div class='h nA'>Needs your action ({len(handed) + bool(waiting)})</div>", unsafe_allow_html=True)
-        st.caption("You approve only the first email. The agent answers, books, moves and cancels by itself.")
-        if waiting: st.markdown(f"**Approve the first email:** {E(', '.join(waiting))}  \n<span class='muted'>In “Review and send” below.</span>", unsafe_allow_html=True)
+        if waiting: st.markdown(f"**First email to approve:** {E(', '.join(waiting))}")
         for item in handed:
             a, b = st.columns([6, 1])
             a.markdown(f"**{E(item['Company'])}** · {E(item['why'])}  \n<span class='muted'>They wrote: <i>{E(item['words'])}</i></span>", unsafe_allow_html=True)
             if b.button("Done", key=f"done{item['at']}", width="stretch"): handoff.mark_done(item); st.rerun()
-        if not (waiting or handed): st.markdown("<p class='muted'>Nothing. The agent has it.</p>", unsafe_allow_html=True)
+        if not (waiting or handed): st.markdown("<p class='muted'>Nothing.</p>", unsafe_allow_html=True)
 
 
 @st.fragment(run_every=2)
@@ -447,9 +453,8 @@ def stamp(d): return d.astimezone(IST).strftime("%d %b, %H:%M")
 
 
 def direction(out, company):
-    """Who wrote to whom, by name."""
-    us = outreach_agent.SENDER
-    return f"{E(us)} → {E(company)}" if out else f"{E(company)} → {E(us)}"
+    """Whose message it is."""
+    return "Sprinto" if out else E(company)
 
 
 def bubble(out, who, at, body):
@@ -469,8 +474,8 @@ def conversations():
     name = lambda i: past[i]["company"] if i < 0 else db.get("companies", i)["name"]
     with left.container(border=True, height=430, key="card_conv"):
         head(4, "Conversations")
-        if loading: st.caption("Reading earlier emails from Gmail…")
-        if not ids: st.markdown("<p class='muted'>Companies appear once they are scored.</p>", unsafe_allow_html=True); cid = None
+        if loading: st.caption("Loading…")
+        if not ids: st.markdown("<p class='muted'>No companies yet.</p>", unsafe_allow_html=True); cid = None
         else:
             def title(i):
                 mine = [m for m in mail if m["company_id"] == i]
@@ -487,7 +492,7 @@ def conversations():
         for who, at, body in old["messages"] if old else []:
             bubble(who == "Agent", direction(who == "Agent", name(cid)), stamp(at), body)
         if cid and not thread:
-            note = "Nothing sent in this run yet." if old else "Nothing sent yet. Approve the draft above."
+            note = "Nothing sent in this run yet." if old else "Nothing sent yet."
             st.markdown(f"<p class='muted'>{note}</p>", unsafe_allow_html=True)
         for m in thread:
             out = m["direction"] == "OUT"
@@ -529,9 +534,9 @@ def bottom():
         earlier_table = "".join(f"<tr><td>{E(c['company'])}</td><td>{E(c['score'])}</td></tr>" for c in scored)
         if earlier_table: earlier_table = f"<table class='t'><tr><th>Earlier first emails</th><th>Score</th></tr>{earlier_table}</table>"
         if not vals:
-            st.markdown("<p class='muted'>How far each approved email differs from the agent's draft. 0 = sent as written, 1 = rejected.</p>" + earlier_table, unsafe_allow_html=True); return
+            st.markdown("<p class='muted'>0 = sent as written, 1 = rejected</p>" + earlier_table, unsafe_allow_html=True); return
         st.markdown(f"<span style='font-size:1.8rem;font-weight:700'>{sum(vals) / len(vals):.2f}</span> <span class='muted'>average across {len(vals)} reviewed drafts</span>", unsafe_allow_html=True)
-        st.markdown("<p class='muted'>0 = sent as written, 1 = rejected. See each change on the Disagreement tab.</p>" + earlier_table, unsafe_allow_html=True)
+        st.markdown("<p class='muted'>0 = sent as written, 1 = rejected</p>" + earlier_table, unsafe_allow_html=True)
 
 
 def render():

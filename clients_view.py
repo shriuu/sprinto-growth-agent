@@ -35,7 +35,7 @@ def now():
     a.metric("Clients", len(rows), border=True)
     b.metric("Calls booked", sum(r["Status"] == "Call booked" for r in rows), border=True)
     c.metric("Still to book", sum(r["Status"] != "Call booked" for r in rows), border=True)
-    if not rows: st.markdown("<p class='muted'>No one has shown interest in this run yet. They appear here as soon as they reply.</p>", unsafe_allow_html=True); return
+    if not rows: st.markdown("<p class='muted'>No interested prospects yet.</p>", unsafe_allow_html=True); return
     body = "".join(f"<tr><td><span class='co'>{E(r['Company'])}</span></td><td><span class='chip {'g' if r['Status'] == 'Call booked' else 'b'}'>{r['Status']}</span></td>"
                    f"<td><i>{E(r['words'] or '')}</i></td><td>{live_page.clock(r['at']) if r['at'] else ''}</td><td>{r['call']}</td><td>{E(r['next'])}</td></tr>" for r in rows)
     st.markdown(f"<table class='t'><tr><th>Company</th><th>Status</th><th>Their last words</th><th>Last update</th><th>Call</th><th>Next step</th></tr>{body}</table>", unsafe_allow_html=True)
@@ -45,7 +45,7 @@ def now():
 def earlier():
     """Read from Gmail, so a restart does not lose them."""
     threads, loading = history.threads_so_far()
-    if loading: st.caption("Reading earlier emails from Gmail. This can take a minute."); return
+    if loading: st.caption("Loading…"); return
     here = {r["Company"] for r in current()}
     ids = {m["msg_id"] for m in db.list_where("mail_log") if m["msg_id"]}
     rows = [r for name, group in R.lists(R.rows(threads, history.known_names(), current=ids)).items() if name != "Do not contact"
@@ -59,6 +59,5 @@ def earlier():
 def render():
     st.markdown(live_page.CSS, unsafe_allow_html=True)
     st.title("Clients")
-    st.caption("Prospects who showed interest. The full emails are on the Live page.")
     now()
     earlier()

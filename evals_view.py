@@ -30,8 +30,7 @@ def render():
     data = json.loads(RESULTS.read_text())
     suites = [s for s in ABOUT if s in data]
     every = [c for s in suites for c in data[s]["cases"]]
-    st.caption("Recorded from the last test run, not run live on this page. No email is sent and no calendar is touched: both are faked. "
-               "The language model is real except in the code tests.")
+    st.caption("Last recorded test run. Email and calendar were faked.")
     for col, s in zip(st.columns(len(suites)), suites):
         cases = data[s]["cases"]
         col.metric(s, f"{sum(c['ok'] for c in cases)} / {len(cases)}", border=True)

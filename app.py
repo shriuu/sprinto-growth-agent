@@ -120,23 +120,9 @@ if "flash" in st.session_state: st.toast(st.session_state.pop("flash"))
 
 # ───────────────────────── Dashboard
 def dashboard():
+    st.markdown(live_page.CSS, unsafe_allow_html=True)
     st.title("Weekly report")
     report_view.render()
-    st.subheader("Right now")
-    rows = pipeline_rows()
-    sent = {m["company_id"] for m in db.list_where("mail_log", direction="OUT", status="SENT")}
-    replied = {m["company_id"] for m in db.list_where("mail_log", direction="IN")}
-    meetings = db.list_where("meetings", meeting_status="CONFIRMED", order_by="start_time")
-    cells = [("Researched", len(rows)), ("Pursuing", sum(r["Fit"] in ("Qualified", "Review") for r in rows)),
-             ("To approve", sum(r["Stage"] == "Awaiting approval" for r in rows)), ("Contacted", len(sent)),
-             ("Replied", len(replied)), ("Meetings", len(meetings))]
-    for col, (label, n) in zip(st.columns(3) + st.columns(3), cells): col.metric(label, n, border=True)
-    if not rows: st.info("Add a company on the Companies page to begin."); return
-
-    waiting = [(r["Company"], needs_person(r["id"])) for r in rows if r["Stage"] == "Needs you"]
-    if waiting:
-        st.subheader("Needs you")
-        for name, why in waiting: st.warning(f"**{name}**: {why}")
 
 
 
@@ -180,11 +166,10 @@ def companies():
     st.markdown(f"<span class='muted'>{co['website']}  ·  {row['Stage']}  ·  {row['Contact']}</span>", unsafe_allow_html=True)
     if co["description"]: st.write(co["description"])
     if co["qualification_status"] == "NOT A FIT": st.warning(co["qualification_reason"])
-    elif co["research_status"] == "FAILED": st.warning("The website could not be read. Treat any draft as generic.")
+    elif co["research_status"] == "FAILED": st.warning("The website could not be read.")
     people = [{"Name": c["name"], "Role": c["designation"], "Email (Hunter)": found_email(c)} for c in db.list_where("contacts", company_id=cid, order_by="role_rank") if found_email(c)]
     if people: st.dataframe(pd.DataFrame(people), hide_index=True, width="stretch")
     pipeline_view.render(cid)
-    st.markdown("<p class='muted'>Review and send the email on the Live page.</p>", unsafe_allow_html=True)
     st.divider()
     pages.scoring({r["id"] for r in rows})
     with st.expander("Ranked by score, with the next step for each"): live_page.ranking("companies")
