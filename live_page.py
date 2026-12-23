@@ -339,7 +339,8 @@ def found_table():
         if score is None: result = "Reading…"
         elif c["qualification_status"] == "NOT A FIT" or score < qa.REVIEW_AT: result = "Dropped"
         else: result = "Fit" if score >= qa.QUALIFY_AT else "Review"
-        source = "Tavily search" if c["website"].rstrip("/") in new else "Website list"
+        site_url = c["website"].rstrip("/")
+        source = "Y Combinator" if site_url in {w.rstrip("/") for w in runner.STATE["yc"]} else "Tavily search" if site_url in new else "Website list"
         body += (f"<tr><td><b>{E(c['name'])}</b><br><span class='muted'>{E(site)}</span></td><td>{source}</td>"
                  f"<td>{'–' if score is None else f'{score:.0f}'}</td><td>{result}</td></tr>")
     return f"<table class='t'><tr><th>Company</th><th>Found by</th><th>Score</th><th>Result</th></tr>{body}</table>"
@@ -356,7 +357,7 @@ def run_controls():
         return
     with st.popover("New run", width="stretch"):
         sites = st.text_area("Websites, one per line", "\n".join(runner.TARGETS), height=200)
-        find = st.checkbox("Also search Tavily for more companies", value=tavily_service.available(), disabled=not tavily_service.available(),
+        find = st.checkbox("Also search Tavily and Y Combinator for more companies", value=tavily_service.available(), disabled=not tavily_service.available(),
                            help=None if tavily_service.available() else "Add TAVILY_API_KEY to use this.")
         empty = st.checkbox("Start from empty (removes current companies, emails and meetings)")
         if st.button("Start run", type="primary"):

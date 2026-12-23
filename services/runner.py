@@ -3,14 +3,15 @@ import threading
 from datetime import datetime, timezone
 from concurrent.futures import ThreadPoolExecutor
 from database import db
-from services import mailbox, tavily_service, gemini_service
+from services import mailbox, tavily_service, gemini_service, yc
 from agents import outreach_agent, research_agent, contact_agent, discovery_agent, qualification_agent as qa
 
-TARGETS = ["geordie.ai", "zenskar.com", "cargofy.com", "openstatus.dev", "exaforce.com", "together.ai", "stytch.com", "attio.com", "retool.com", "loops.so",
+TARGETS = ["revenir.ai", "topkey.io", "dojah.io", "simetrik.com", "conveo.ai", "peakflo.co", "getstrada.com", "infinityapp.in", "capitol.ai", "treasuryprime.com",      # passed scoring on 23 Dec
+           "geordie.ai", "zenskar.com", "cargofy.com", "openstatus.dev", "exaforce.com", "together.ai", "stytch.com", "attio.com", "retool.com", "loops.so",
            "dub.co", "plain.com", "mintlify.com", "cal.com", "resend.com", "posthog.com", "supabase.com", "trigger.dev", "workos.com", "railway.com"]
 MIN_FITS = 5
 MIN_NEW = 5          # companies a live search should add on top of the typed list
-STATE = {"running": False, "phase": "", "total": 0, "done": 0, "found": [], "last": None, "stop": False}
+STATE = {"running": False, "phase": "", "total": 0, "done": 0, "found": [], "yc": [], "last": None, "stop": False}
 _LOCK = threading.Lock()
 
 
@@ -83,7 +84,7 @@ def start(urls=TARGETS, wait=False, find=False):
     urls = [u for u in urls if u.strip()] or TARGETS          # an emptied box must never leave the screen with nothing
     with _LOCK:
         if STATE["running"]: return False
-        STATE.update(running=True, phase="Scoring", total=len(urls), done=0, found=[], stop=False)
+        STATE.update(running=True, phase="Scoring", total=len(urls), done=0, found=[], yc=[], stop=False)
         STATE["last"] = {"started": datetime.now(timezone.utc), "finished": None, "error": None, "researched": 0, "new": 0, "fit": 0, "dropped": 0, "failed": 0, "drafts": 0, "stopped": False}
 
     def work():
@@ -104,6 +105,14 @@ def start(urls=TARGETS, wait=False, find=False):
                 STATE["found"] = [r["website"] for r in new]
                 if 0 < len(new) < MIN_NEW: mailbox.log(0, f"Only {len(new)} new companies passed the website check this time")
                 sites = STATE["found"] + sites
+                STATE["total"] = len(sites)
+            if find and not STATE["stop"]:
+                mailbox.log(0, "Reading the Y Combinator directory for B2B companies")
+                extra = yc.find(skip=sites + [c["website"] for c in db.list_where("companies")])
+                mailbox.log(0, f"Y Combinator gave {len(extra)} new companies to score" if extra else yc.last_error or "Y Combinator had no new company")
+                STATE["yc"] = [r["website"] for r in extra]
+                STATE["found"] = STATE["found"] + STATE["yc"]
+                sites = STATE["yc"] + sites
                 STATE["total"] = len(sites)
             with ThreadPoolExecutor(3) as pool: fits = [x for x in pool.map(score, sites) if x]
             if len(fits) < MIN_FITS and not find and not STATE["stop"] and tavily_service.available():     # look further, never lower the bar
