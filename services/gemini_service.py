@@ -1,4 +1,4 @@
-"""Gemini REST client (optional). Returns None when unavailable so callers use deterministic fallbacks."""
+"""Language model client (OpenAI first, Gemini as backup). Returns None when unavailable so callers use deterministic fallbacks."""
 import json, re
 import time
 import requests
@@ -31,9 +31,9 @@ def _openai(prompt, json_mode, temperature):
 
 
 def generate(prompt, json_mode=False, temperature=0.4):
-    """Gemini first; ChatGPT if there is a key for it and Gemini cannot answer."""
-    text = _gemini(prompt, json_mode, temperature) if config.gemini_keys() else None
-    if text is None and config.OPENAI_API_KEY: text = _openai(prompt, json_mode, temperature)
+    """OpenAI first when there is a key for it; Gemini if OpenAI cannot answer."""
+    text = _openai(prompt, json_mode, temperature) if config.OPENAI_API_KEY else None
+    if text is None and config.gemini_keys(): text = _gemini(prompt, json_mode, temperature)
     return text
 
 

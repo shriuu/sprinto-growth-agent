@@ -224,21 +224,54 @@ def strip_quoted(text):
 JUDGE_DOMAINS = {"dayoneconsulting.in", "day1consulting.in"}
 
 
+def _candidate(m):
+    """Is this a reply we still have to answer? Needs only the headers. Returns (message id, company id, from judge, our first send) or None."""
+    if m.get(MARK): return None
+    sender = parseaddr(m.get("From", ""))[1].lower()
+    from_judge = sender == RECIPIENT.lower() or sender.split("@")[-1] in JUDGE_DOMAINS
+    answers_us = any(db.list_where("mail_log", msg_id=r, direction="OUT") for r in f"{m.get('In-Reply-To', '')} {m.get('References', '')}".split())
+    if not (from_judge or answers_us or sender == config.GMAIL_ADDRESS.lower()): return None
+    mid = (m.get("Message-ID") or "").strip()
+    if not mid or db.list_where("mail_log", msg_id=mid): return None
+    cid = _thread_of(m, from_judge)
+    # only threads this database started (a redeploy must not answer old mail)
+    sent_to = db.list_where("mail_log", company_id=cid, direction="OUT", order_by="mail_id") if cid else []
+    if not sent_to: return None
+    try: at = parsedate_to_datetime(m.get("Date")).astimezone(timezone.utc).replace(tzinfo=None)
+    except Exception: at = None
+    if at and at < datetime.fromisoformat(sent_to[0]["created_at"]) - timedelta(minutes=5): return None    # written before we wrote to them
+    return mid, cid, at
+
+
+def _download(box, ids):
+    """Headers of everything in one request, then the full text of only what still needs an answer. Downloading every
+    old message on every check took minutes."""
+    if not ids: return []
+    heads = box.fetch(b",".join(ids), "(BODY.PEEK[HEADER])")[1]
+    wanted = [part[0].split()[0] for part in heads if isinstance(part, tuple) and _candidate(email.message_from_bytes(part[1]))]
+    return [email.message_from_bytes(box.fetch(i, "(BODY.PEEK[])")[1][0][1]) for i in wanted]
+
+
+_FOLDERS = []
+
+
 def _fetch_tagged():
     """Candidate replies: our tagged threads, plus anything from the judge's address, including what landed in Spam."""
     box = imaplib.IMAP4_SSL("imap.gmail.com", 993, timeout=30)
     try:
         box.login(config.GMAIL_ADDRESS, config.GMAIL_APP_PASSWORD)
-        folders = [f.decode() for f in box.list()[1]]
-        pick = lambda flag, default: next((f.split(' "/" ')[-1] for f in folders if flag in f), default)
+        if not _FOLDERS:                                    # asked once: every Gmail command can cost seconds
+            folders = [f.decode() for f in box.list()[1]]
+            pick = lambda flag, default: next((f.split(' "/" ')[-1] for f in folders if flag in f), default)
+            _FOLDERS.extend([pick("\\All", "INBOX"), pick("\\Junk", None)])
         since = (datetime.now(timezone.utc) - timedelta(days=2)).strftime("%d-%b-%Y")
         out = []
-        for folder in (pick("\\All", "INBOX"), pick("\\Junk", None)):
+        query = 'SUBJECT "[SG-"'                             # one search for our threads and the judge's addresses together
+        for d in sorted(JUDGE_DOMAINS): query = f'OR {query} FROM "{d}"'
+        for folder in _FOLDERS:
             if not folder or box.select(folder, readonly=True)[0] != "OK": continue
-            ids = []
-            for query in ('SUBJECT "[SG-"', *(f'FROM "{d}"' for d in sorted(JUDGE_DOMAINS))):
-                ids += [i for i in box.search(None, f"(SINCE {since} {query})")[1][0].split() if i not in ids]
-            out += [email.message_from_bytes(box.fetch(i, "(BODY.PEEK[])")[1][0][1]) for i in sorted(ids, key=int)[-60:]]
+            ids = box.search(None, f"(SINCE {since} {query})")[1][0].split()
+            out += _download(box, sorted(ids, key=int)[-60:])
         return out
     finally:
         try: box.logout()
@@ -268,20 +301,9 @@ def poll_once():
         last_error = f"Inbox check failed: {type(e).__name__}"; return 0
     n = 0
     for m in messages:
-        if m.get(MARK): continue
-        sender = parseaddr(m.get("From", ""))[1].lower()
-        from_judge = sender == RECIPIENT.lower() or sender.split("@")[-1] in JUDGE_DOMAINS
-        answers_us = any(db.list_where("mail_log", msg_id=r, direction="OUT") for r in f"{m.get('In-Reply-To', '')} {m.get('References', '')}".split())
-        if not (from_judge or answers_us or sender == config.GMAIL_ADDRESS.lower()): continue
-        mid = (m.get("Message-ID") or "").strip()
-        if not mid or db.list_where("mail_log", msg_id=mid): continue
-        cid = _thread_of(m, from_judge)
-        # only threads this database started (a redeploy must not answer old mail)
-        sent_to = db.list_where("mail_log", company_id=cid, direction="OUT", order_by="mail_id") if cid else []
-        if not sent_to: continue
-        try: at = parsedate_to_datetime(m.get("Date")).astimezone(timezone.utc).replace(tzinfo=None)
-        except Exception: at = None
-        if at and at < datetime.fromisoformat(sent_to[0]["created_at"]) - timedelta(minutes=5): continue    # written before we wrote to them
+        found = _candidate(m)
+        if not found: continue
+        mid, cid, at = found
         received = at.strftime("%Y-%m-%d %H:%M:%S") if at else None
         if handle_reply(cid, strip_quoted(_text_of(m)), in_reply_to=mid, msg_id=mid, received=received) is not None: n += 1
     return n

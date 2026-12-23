@@ -18,7 +18,7 @@ import pages
 import selection
 from database import db, seed
 from services import mailbox, pipeline, gemini_service, followups
-from agents import discovery_agent, feedback_agent, outreach_agent, qualification_agent as qa
+from agents import discovery_agent, outreach_agent, qualification_agent as qa
 
 st.set_page_config(page_title="Sprinto Growth", layout="wide")
 st.markdown("""<style>
@@ -81,11 +81,6 @@ def next_follow_up(cid):
     return f"{p['due'].astimezone(IST):%d %b} ({what})"
 
 
-def safe(text):
-    """Show an outsider's text as plain text: no HTML, no markdown links or images."""
-    return re.sub(r"([\\`*_\[\]()#!|~])", lambda m: f"&#{ord(m[1])};", html.escape(text, quote=False)).replace("\n", "<br>")
-
-
 def pipeline_rows():
     rows = []
     for co in db.list_where("companies", order_by="qualification_score desc"):
@@ -110,7 +105,7 @@ def pipeline_rows():
 # ───────────────────────── navigation
 st.sidebar.markdown("### Sprinto Growth")
 st.markdown(live_page.BASE_CSS, unsafe_allow_html=True)
-MAIN, MORE = ["Live", "Intent", "Calendar", "Disagreement", "Cost"], ["Dashboard", "Companies", "Inbox", "Quality"]
+MAIN, MORE = ["Live", "Intent", "Calendar", "Disagreement", "Cost"], ["Dashboard", "Companies"]
 menu = MAIN + (MORE if st.session_state.get("more") else [])
 page = st.sidebar.radio("Menu", menu, key="nav", label_visibility="collapsed")
 st.sidebar.toggle("More pages", key="more")
@@ -144,21 +139,13 @@ def dashboard():
 
     with st.container(border=True, key="card_rank_dash"): live_page.ranking("dash")
 
-    left, right = st.columns([3, 2], gap="large")
+    left, right = st.columns(2, gap="large")
     with left:
-        st.subheader("Fit score by company")
-        d = pd.DataFrame(rows)[["Company", "Score", "Fit"]]
-        bars = alt.Chart(d).mark_bar(color="#2a5bd7", cornerRadiusEnd=4, height=16).encode(
-            x=alt.X("Score:Q", scale=alt.Scale(domain=[0, 100]), title=None), y=alt.Y("Company:N", sort="-x", title=None),
-            tooltip=["Company", "Score", "Fit"])
-        lines = alt.Chart(pd.DataFrame({"x": [qa.REVIEW_AT, qa.QUALIFY_AT]})).mark_rule(color="#9ca3af", strokeDash=[4, 4]).encode(x="x:Q")
-        st.altair_chart((bars + lines).properties(height=max(180, 30 * len(d))), width="stretch")
-        st.caption(f"Dashed lines: review from {qa.REVIEW_AT}, qualified from {qa.QUALIFY_AT}. Certified or late-stage companies are disqualified whatever the score.")
-    with right:
         st.subheader("Upcoming meetings")
         if not meetings: st.markdown("<p class='muted'>None booked yet.</p>", unsafe_allow_html=True)
         for m in meetings:
             st.markdown(f"**{db.get('companies', m['company_id'])['name']}**  \n{datetime.fromisoformat(m['start_time']).strftime('%a %d %b, %H:%M IST')}")
+    with right:
         st.subheader(f"Activity: {row['Company']}")
         feed = db.query("select * from mail_log where company_id=? order by mail_id desc limit 6", (chosen,))
         if not feed: st.markdown("<p class='muted'>No emails yet.</p>", unsafe_allow_html=True)
@@ -166,12 +153,6 @@ def dashboard():
             verb = "Reply from" if m["direction"] == "IN" else ("Email sent to" if m["status"] == "SENT" else "Send failed for")
             st.markdown(f"{verb} **{db.get('companies', m['company_id'])['name']}** <span class='muted'>{when(m['created_at'])}</span>", unsafe_allow_html=True)
 
-    st.subheader("Pipeline")
-    table = pd.DataFrame(rows).drop(columns="id")
-    table.insert(0, "Selected", ["▶" if r["id"] == chosen else "" for r in rows])
-    st.dataframe(table, hide_index=True, width="stretch",
-                 column_config={"Website": st.column_config.LinkColumn(display_text=r"https?://(.*)"),
-                                "Score": st.column_config.ProgressColumn(min_value=0, max_value=100, format="%d")})
 
 
 # ───────────────────────── Companies
@@ -236,7 +217,7 @@ def email_view(cid):
     st.markdown(f"**To** {mailbox.RECIPIENT}")
     subj = st.text_input("Subject", em["subject"], key=f"s{k}", disabled=sent)
     body = st.text_area("Message", em["body"], height=270, key=f"b{k}", disabled=sent)
-    if sent: st.success("Sent. Replies appear in the Inbox."); return
+    if sent: st.success("Sent. Replies appear on the Live page."); return
     why = st.text_input("Reason for changes (optional, used to improve future drafts)", key=f"w{k}")
     changed = (subj, body) != (em["subject"], em["body"])
     a, b, c, d, _ = st.columns([1.3, 1, 1, 1.1, 3])
@@ -252,77 +233,4 @@ def email_view(cid):
     if used: st.markdown(f"<p class='muted'>Informed by {used} earlier correction{'s' if used > 1 else ''}.</p>", unsafe_allow_html=True)
 
 
-# ───────────────────────── Inbox
-@st.fragment(run_every=5)
-def thread(cid):
-    for m in db.list_where("mail_log", company_id=cid, order_by="mail_id"):
-        out = m["direction"] == "OUT"
-        head = ("Sprinto agent" if m["status"] == "SENT" else "Not delivered") if out else "Prospect"
-        text = safe(m["body"])
-        st.markdown(f"<div class='mail {'out' if out else 'in'}'><small>{head}  ·  {when(m['created_at'])}</small>{text}</div>", unsafe_allow_html=True)
-    why = needs_person(cid)
-    if why: st.warning(f"Needs you: {why}")
-    nxt = followups.plan(cid)
-    if nxt:
-        label = "Close as no reply" if nxt["kind"] == "close" else f"Follow-up {nxt['number']} of {nxt['of']}"
-        with st.expander(f"{label}, due {nxt['due'].astimezone(IST):%d %b}"):
-            if nxt["body"]: st.text(nxt["body"])
-            if st.button("Close now" if nxt["kind"] == "close" else "Send now", key=f"fu{cid}"):
-                st.session_state["flash"] = followups.send_next(cid)[1]; st.rerun(scope="app")
-    runs = db.list_where("agent_runs", company_id=cid, order_by="run_id desc")
-    if not runs: return
-    s = json.loads(runs[0]["state"])
-    for col, (label, v) in zip(st.columns(4), [("Reply", s["reply_status"].replace("_", " ")), ("Meeting", s["meeting_status"].replace("_", " ")),
-                                              ("Round", s["reply_round"]), ("CRM", "logged" if s["crm_logged"] else "open")]):
-        col.metric(label, str(v).capitalize())
-    with st.expander("Agent activity"):
-        steps = [{"Step": t.get("tool") or t.get("node"), "Attempt": t.get("attempt", ""), "Result": t.get("error") or t.get("category") or ("ok" if t.get("ok") else ""),
-                  "Action": t.get("action", "")} for t in json.loads(runs[0]["trace"])]
-        st.dataframe(pd.DataFrame(steps).astype(str), hide_index=True, width="stretch")
-
-
-def inbox():
-    st.title("Inbox")
-    ids = [r["company_id"] for r in db.query("select company_id, max(mail_id) m from mail_log where company_id>0 group by company_id order by m desc")]
-    others = [r["company_id"] for r in db.query("select distinct company_id from emails") if r["company_id"] not in ids]
-    if not ids + others: st.info("No conversations yet."); return
-    cid = st.selectbox("Conversation", ids + others, format_func=lambda i: db.get("companies", i)["name"] + ("" if i in ids else "  ·  nothing sent yet"), **selection.bind("conv", ids + others))
-    thread(cid)
-    with st.expander("Test a prospect reply"):
-        say = None
-        for col, (label, text) in zip(st.columns(5), [("Interested", "Sounds interesting. Can we set up a call?"), ("Maybe", "Maybe next quarter, let's see how things go."), ("Remove me", "Not a fit, please remove us."),
-                                                     ("Asks for details", "Can you send more information about what Sprinto does?"), ("Not interested", "Not interested, thanks.")]):
-            if col.button(label): say = text
-        with st.form("rf", clear_on_submit=True, border=False):
-            typed = st.text_input("Reply text", placeholder="Let's do Monday 4 January 2027 at 11:00 IST")
-            if st.form_submit_button("Submit") and typed.strip(): say = typed
-        if say:
-            with st.spinner("Replying"): mailbox.handle_reply(cid, say)
-            st.rerun()
-
-
-# ───────────────────────── Quality
-def quality():
-    st.title("Quality")
-    rep = feedback_agent.disagreement_report(); o = rep["overall"]
-    for col, (label, v) in zip(st.columns(4), [("Drafts reviewed", o["n"]), ("Edited", f"{o['edit_frequency']:.0f}%"), ("Rejected", f"{o['rejection_rate']:.0f}%"),
-                                              ("Disagreement", o["score"] if o["score"] is not None else "–")]):
-        col.metric(label, v, border=True)
-    st.markdown(f"<p class='muted'>Disagreement runs from 0 (approved untouched) to 100 (rejected). Shown after {rep['min_n']} reviews; above {rep['flag_at']} keep a person in the loop.</p>", unsafe_allow_html=True)
-    if rep["table"]: st.dataframe(pd.DataFrame(rep["table"]), hide_index=True, width="stretch")
-    cos = {c["company_id"]: c["name"] for c in db.list_where("companies", order_by="qualification_score desc")}
-    chosen = st.selectbox("Company", list(cos), format_func=cos.get, **selection.bind("qual_pick", list(cos))) if cos else None
-    st.subheader(f"Corrections: {cos[chosen]}" if chosen else "Corrections")
-    cr = db.list_where("corrections", company_id=chosen, order_by="correction_id desc") if chosen else []
-    if cr: st.dataframe(pd.DataFrame(cr)[["decision", "change_pct", "segment", "stage", "contact_role", "why", "created_at"]], hide_index=True, width="stretch")
-    else: st.markdown("<p class='muted'>Approve, edit or reject a draft to start the record.</p>", unsafe_allow_html=True)
-    st.subheader("Do not contact")
-    with st.form("dnc", clear_on_submit=True, border=False):
-        a, b = st.columns([4, 1])
-        dom = a.text_input("Domain", placeholder="customer.com", label_visibility="collapsed")
-        if b.form_submit_button("Add") and dom.strip(): outreach_agent.add_do_not_contact(dom.strip())
-    blocked = db.list_where("do_not_contact")
-    if blocked: st.dataframe(pd.DataFrame(blocked)[["domain", "reason"]], hide_index=True, width="stretch")
-
-
-{"Live": live_page.render, "Intent": pages.intent, "Calendar": pages.calendar, "Disagreement": pages.disagreement, "Cost": pages.cost, "Dashboard": dashboard, "Companies": companies, "Inbox": inbox, "Quality": quality}[page]()
+{"Live": live_page.render, "Intent": pages.intent, "Calendar": pages.calendar, "Disagreement": pages.disagreement, "Cost": pages.cost, "Dashboard": dashboard, "Companies": companies}[page]()

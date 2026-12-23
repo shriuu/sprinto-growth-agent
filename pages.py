@@ -2,10 +2,11 @@
 import difflib, html, re
 from datetime import datetime
 import pandas as pd
+import json
 import streamlit as st
 
 import live_page as L
-from agents import reply_graph
+from agents import outreach_agent, reply_graph
 from database import db
 from services import mailbox, usage
 from services.nextstep import next_step
@@ -25,11 +26,35 @@ def intent_rows():
     return rows
 
 
+SIGNALS = (("enterprise_buyer_pressure", "Buyer pressure", 25), ("active_compliance_intent", "Compliance intent", 25), ("growth_momentum", "Growth", 15),
+           ("certification_gap", "Certification gap", 15), ("security_sensitive_buyers", "Sensitive buyers", 10), ("cloud_native_stack", "Cloud stack", 10))
+
+
+def scoring(ids):
+    """Where each score comes from: the six signals, their points out of the maximum, and how sure the evidence is."""
+    heads = "".join(f"<th>{label}<br>/{top}</th>" for _, label, top in SIGNALS)
+    body = ""
+    for c in db.list_where("companies", order_by="qualification_score desc"):
+        if c["company_id"] not in ids: continue
+        points = {d["dimension"]: d["points"] for d in json.loads(c["qualification_detail"] or "{}").get("dimensions", [])}
+        cells = "".join(f"<td>{points[k]:.0f}</td>" if points.get(k) is not None else "<td>–</td>" for k, _, _ in SIGNALS)
+        body += (f"<tr><td><b>{E(c['name'])}</b></td>{cells}<td><b>{c['qualification_score'] or 0:.0f}</b></td>"
+                 f"<td>{(c['qualification_confidence'] or 0):.0%}</td></tr>")
+    st.subheader("How each score is built")
+    st.markdown(f"<table class='t'><tr><th>Company</th>{heads}<th>Total<br>/100</th><th>Evidence<br>confidence</th></tr>{body}</table>", unsafe_allow_html=True)
+
+
 def intent():
     st.markdown(L.CSS, unsafe_allow_html=True)
     st.title("Intent")
     rows = intent_rows()
     fit = {c["company_id"] for c in L.fit_companies()}
+    fits = [r["Score"] for r in rows if r["id"] in fit]
+    a, b, c, d = st.columns(4)
+    a.metric("Companies scored", len(rows), border=True)
+    b.metric("Fit, writing to them", len(fits), border=True)
+    c.metric("Dropped", len(rows) - len(fits), border=True)
+    d.metric("Average fit score", f"{sum(fits) / len(fits):.0f}" if fits else "–", border=True)
     everything = st.toggle("Include companies we are not writing to")
     rows = [r for r in rows if everything or r["id"] in fit or r["Intent"] not in ("Not emailed",)]
     present = [i for i in INTENTS if any(r["Intent"] == i for r in rows)]
@@ -39,6 +64,7 @@ def intent():
     body = "".join(f"<tr><td><b>{E(r['Company'])}</b></td><td>{r['Score']}</td><td><span class='chip {L.CHIP.get(r['Intent'], 'n')}'>{E(r['Intent'])}</span></td>"
                    f"<td><i>{E(r['Their words'])}</i></td><td>{E(r['Next step'])}</td></tr>" for r in shown)
     st.markdown(f"<table class='t'><tr><th>Company</th><th>Score</th><th>Intent</th><th>Their words</th><th>Next step</th></tr>{body}</table>", unsafe_allow_html=True)
+    scoring({r["id"] for r in shown})
     with st.expander("Every company researched, ranked by score"): L.ranking("intent")
 
 
@@ -95,23 +121,36 @@ def _diff(a, b):
     return " ".join(out)
 
 
+def do_not_contact():
+    st.subheader("Do not contact")
+    with st.form("dnc", clear_on_submit=True, border=False):
+        a, b = st.columns([4, 1])
+        dom = a.text_input("Domain", placeholder="customer.com", label_visibility="collapsed")
+        if b.form_submit_button("Add") and dom.strip(): outreach_agent.add_do_not_contact(dom.strip())
+    blocked = db.list_where("do_not_contact")
+    if blocked: st.dataframe(pd.DataFrame(blocked)[["domain", "reason"]], hide_index=True, width="stretch")
+
+
 def disagreement():
     st.title("Disagreement")
     st.markdown("How much a person changed the agent's draft before sending. **0** = sent as written. **1** = rejected.")
     rows = db.list_where("corrections", order_by="correction_id desc")
-    if not rows: st.info("No drafts reviewed yet. On the Live tab, edit a draft before you send it, or reject it, and it shows up here."); return
+    if not rows: st.info("No drafts reviewed yet. On the Live tab, edit a draft before you send it, or reject it, and it shows up here."); do_not_contact(); return
     vals = [(r["disagreement"] or 0) / 100 for r in rows]
     a, b, c, d = st.columns(4)
     a.metric("Average", f"{sum(vals) / len(vals):.2f}", border=True)
     b.metric("Sent as written", sum(r["decision"] == "APPROVED_UNTOUCHED" for r in rows), border=True)
     c.metric("Edited", sum(r["decision"] == "EDITED" for r in rows), border=True)
     d.metric("Rejected", sum(r["decision"] == "REJECTED" for r in rows), border=True)
+    edited, rejected = (sum(r["decision"] == k for r in rows) / len(rows) for k in ("EDITED", "REJECTED"))
+    st.markdown(f"<p class='muted'>{edited:.0%} of {len(rows)} reviewed drafts were edited, {rejected:.0%} rejected.</p>", unsafe_allow_html=True)
     for r, v in zip(rows, vals):
         co = db.get("companies", r["company_id"])
         what = {"APPROVED_UNTOUCHED": "sent as written", "EDITED": "edited", "REJECTED": "rejected"}.get(r["decision"], r["decision"])
         with st.expander(f"{co['name'] if co else 'Company'} · {v:.2f} · {what}", expanded=r["decision"] == "EDITED"):
             if r["decision"] == "EDITED": st.markdown(_diff(r["generated_body"], r["final_body"]), unsafe_allow_html=True)
             else: st.text(r["generated_body"])
+    do_not_contact()
 
 
 def cost():

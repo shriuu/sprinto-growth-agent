@@ -38,7 +38,7 @@ MIN_GAP_MINUTES = 30  # "never back-to-back"
 
 GEMINI_API_KEY_BACKUP = os.getenv("GEMINI_API_KEY_BACKUP", "").strip()     # optional: a key from another AI Studio project
 def gemini_keys(): return [k for k in (GEMINI_API_KEY, GEMINI_API_KEY_BACKUP) if k]
-OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "").strip()                   # optional: ChatGPT models, used when Gemini cannot answer
+OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "").strip()                   # default model when set; Gemini is the backup
 OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-4.1-mini").strip()
 def gemini_enabled(): return bool(GEMINI_API_KEY or OPENAI_API_KEY)
 def hunter_enabled(): return bool(HUNTER_API_KEY)

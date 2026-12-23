@@ -23,6 +23,11 @@ has = lambda rx: lambda r: bool(re.search(rx, r["text"], re.I))
 CASES = {
     "meeting": [("Sounds interesting. Can we set up a call?", ("offers times", has(r"\d{1,2}:\d\d|\d\s?(?:am|pm)\b"))),
                 ("The first one works for me.", ("sends the invite", lambda r: r["invite"] or "Google Calendar invite is on its way" in r["text"]))],
+    "reschedule": [("Yes, happy to talk. Please share some times.", ("offers times", has(r"\d{1,2}:\d\d"))),
+                   ("The second one.", ("books it", has(r"booked"))),
+                   ("Something came up, can we reschedule?", ("releases and offers new times", has(r"released"))),
+                   ("The first one.", ("books the new time", has(r"booked"))),
+                   ("Sorry, I need to cancel the call.", ("cancels", has(r"cancelled")))],
     "question": [("How is this different from other tools?", ("answers and keeps going", lambda r: not has(r"won't follow up|removed you")(r)))],
     "remove": [("Not a fit, please remove us.", ("confirms removal", has(r"removed you"))),
                ("Actually, can we set up a call?", ("stays silent after opt-out", None))],
@@ -45,9 +50,17 @@ def settings():
 
 class Mail:
     """Gmail for the prospect account."""
-    def __init__(self, agent, me, password): self.agent, self.me, self.password = agent, me, password
+    def __init__(self, agent, me, password): self.agent, self.me, self.password, self.seen_mail = agent, me, password, {}
 
     def fetch(self):
+        """_fetch, riding out Gmail's occasional timeouts."""
+        for attempt in range(5):
+            try: return self._fetch()
+            except (OSError, imaplib.IMAP4.error):
+                if attempt == 4: raise
+                time.sleep(3 * (attempt + 1))
+
+    def _fetch(self):
         """The agent's tagged emails from the last day: [{id, tag, subject, text, invite, when}], oldest first."""
         out, since = [], (datetime.now() - timedelta(days=1)).strftime("%d-%b-%Y")
         box = imaplib.IMAP4_SSL("imap.gmail.com", 993, timeout=30)
@@ -56,16 +69,25 @@ class Mail:
             for folder in ('"[Gmail]/All Mail"', '"[Gmail]/Spam"'):
                 if box.select(folder, readonly=True)[0] != "OK": continue
                 _, data = box.search(None, f'(SINCE {since} FROM "{self.agent}" SUBJECT "[SG-")')
-                for num in data[0].split()[-60:]:
-                    m = email.message_from_bytes(box.fetch(num, "(BODY.PEEK[])")[1][0][1], policy=email.policy.default)
-                    tag, part = TAG.search(str(m.get("Subject", ""))), m.get_body(preferencelist=("plain",))
-                    if not tag or parseaddr(str(m.get("From", "")))[1].lower() != self.agent: continue
-                    out.append({"id": str(m.get("Message-ID", "")).strip(), "tag": tag[1], "subject": str(m["Subject"]), "when": parsedate_to_datetime(str(m["Date"])).timestamp(),
-                                "text": part.get_content() if part else "", "invite": any(p.get_content_type() == "text/calendar" or str(p.get_filename() or "").endswith(".ics") for p in m.walk())})
+                ids = data[0].split()[-60:]
+                if not ids: continue
+                for part in box.fetch(b",".join(ids), "(BODY.PEEK[HEADER.FIELDS (MESSAGE-ID)])")[1]:
+                    if not isinstance(part, tuple): continue
+                    mid = str(email.message_from_bytes(part[1], policy=email.policy.default).get("Message-ID", "")).strip()
+                    if mid not in self.seen_mail:          # each message is downloaded once, not on every look
+                        m = email.message_from_bytes(box.fetch(part[0].split()[0], "(BODY.PEEK[])")[1][0][1], policy=email.policy.default)
+                        self.seen_mail[mid] = self._parse(m)
+                    if self.seen_mail[mid]: out.append(self.seen_mail[mid])
         finally:
             try: box.logout()
             except Exception: pass
         return sorted({m["id"]: m for m in out}.values(), key=lambda m: m["when"])
+
+    def _parse(self, m):
+        tag, part = TAG.search(str(m.get("Subject", ""))), m.get_body(preferencelist=("plain",))
+        if not tag or parseaddr(str(m.get("From", "")))[1].lower() != self.agent: return None
+        return {"id": str(m.get("Message-ID", "")).strip(), "tag": tag[1], "subject": str(m["Subject"]), "when": parsedate_to_datetime(str(m["Date"])).timestamp(),
+                "text": part.get_content() if part else "", "invite": any(p.get_content_type() == "text/calendar" or str(p.get_filename() or "").endswith(".ics") for p in m.walk())}
 
     def reply(self, to_message, text):
         m = EmailMessage()
@@ -113,13 +135,13 @@ def main(argv):
     if bad: sys.exit(f"Unknown case {bad}. Choose from: {', '.join(CASES)}")
     mail = Mail(*settings())
     done = json.loads(STATE.read_text()) if STATE.exists() else []
-    queue, results, started = list(names), [], time.time()
+    queue, results, started, used = list(names), [], time.time(), set()
     print(f"Watching {mail.me}. Send emails from the app; each new company gets the next case. Waiting for: {', '.join(queue)}")
     while queue:
-        fresh = [m for m in mail.fetch() if m["id"] not in done and m["when"] > started - 3600     # not yesterday's threads
+        fresh = [m for m in mail.fetch() if m["id"] not in done and m["tag"] not in used and m["when"] > started - 600     # not yesterday's threads
                  and not m["subject"].lower().startswith("re:")]
         for first in fresh[:1]:
-            done.append(first["id"]); STATE.write_text(json.dumps(done))
+            used.add(first["tag"]); done.append(first["id"]); STATE.write_text(json.dumps(done))
             name = queue.pop(0)
             print(f"\nNew email: {first['subject']} -> case '{name}'")
             results += run_case(mail, name, first); write_report(results)

@@ -1,4 +1,4 @@
-"""Every screen renders (empty and seeded); approve-and-send and a test reply work. Email is faked."""
+"""Every screen renders (empty and seeded); approve-and-send and an incoming reply work. Email is faked."""
 import os, sys, tempfile
 os.environ.update(SPRINTO_DB_PATH=os.path.join(tempfile.mkdtemp(), "ui.db"), GMAIL_ADDRESS="me@example.com", GMAIL_APP_PASSWORD="x",
                   DISABLE_POLLER="1", GEMINI_API_KEY="", HUNTER_API_KEY="")
@@ -8,7 +8,7 @@ from streamlit.testing.v1 import AppTest
 from database import db
 from services import mailbox
 OUT = []; mailbox._smtp_send = lambda m: OUT.append(m)
-PAGES = ["Live", "Intent", "Calendar", "Disagreement", "Cost", "Dashboard", "Companies", "Inbox", "Quality"]
+PAGES = ["Live", "Intent", "Calendar", "Disagreement", "Cost", "Dashboard", "Companies"]
 
 
 def go(at, page):
@@ -37,7 +37,7 @@ from database import db as _db
 want = [c["company_id"] for c in _db.list_where("companies", order_by="qualification_score desc") if c["name"] in conv.options[-1]][0]
 conv.set_value(want).run(); assert not at.exception, at.exception
 assert at.session_state["company"] == want
-for page, key in (("Dashboard", "dash_pick"), ("Companies", "open"), ("Inbox", "conv"), ("Quality", "qual_pick")):
+for page, key in (("Dashboard", "dash_pick"), ("Companies", "open")):
     go(at, page)
     assert next(s for s in at.selectbox if s.key == key).value == want, (page, key)
 print("ok the company chosen on the live page is selected on every screen")
@@ -47,12 +47,12 @@ go(at, "Companies")
 assert not at.exception, at.exception
 assert len(OUT) == 1 and OUT[0]["To"] == mailbox.RECIPIENT
 print("ok approve and send")
-go(at, "Inbox"); [b for b in at.button if b.label == "Interested"][0].click().run()
-assert not at.exception and len(OUT) == 2, at.exception
-assert any(m.label == "Meeting" for m in at.metric)
-print("ok test reply answered automatically")
+mailbox.handle_reply(db.list_where("mail_log", direction="OUT")[0]["company_id"], "Sounds interesting. Can we set up a call?")
+assert len(OUT) == 2
+go(at, "Live"); assert any("Sounds interesting" in m.value for m in at.markdown)
+print("ok a reply is answered automatically")
 go(at, "Intent"); assert any(s.label == "Show scores from" for s in at.slider)
 go(at, "Calendar"); go(at, "Disagreement"); go(at, "Cost")
-go(at, "Quality"); assert any(m.label == "Disagreement" for m in at.metric)
+go(at, "Disagreement"); assert any(m.label == "Average" for m in at.metric) and any(h.value == "Do not contact" for h in at.subheader)
 go(at, "Dashboard"); assert any(m.label == "Contacted" and int(m.value) == 1 for m in at.metric)
-print("ok quality and dashboard counts")
+print("ok disagreement and dashboard counts")
