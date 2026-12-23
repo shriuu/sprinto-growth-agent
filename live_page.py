@@ -37,7 +37,7 @@ h1{font-weight:800!important}
 .brand{display:flex;gap:.6rem;align-items:center;margin-bottom:.8rem}.brand span{display:flex;align-items:center;justify-content:center;width:2.2rem;height:2.2rem;border-radius:11px;background:#2dd4bf;color:#10302b;font-weight:800;font-size:1.2rem}
 .brand b{display:block;color:#fff;font-size:.98rem;line-height:1.2}.brand small{color:#9fd0c6;font-size:.72rem}
 [data-testid="stMetricLabel"] *{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;font-weight:600}
-[data-testid="stMetric"]{background:#fff;border:1px solid #dbe1ee!important;border-top:4px solid #0f766e!important;border-radius:12px;box-shadow:0 6px 18px -12px #33406b}
+[data-testid="stMetric"]{background:#fff;border:1px solid #dbe1ee!important;border-top:4px solid #0f766e!important;border-radius:12px;padding:12px 16px!important;box-shadow:0 6px 18px -12px #33406b}
 [class*="st-key-card_"]{background:#fff;border:1px solid #dbe1ee!important;border-top:4px solid #0f766e!important;border-radius:14px;box-shadow:0 10px 28px -18px #33406b}
 .st-key-card_review{border-top-color:#ea580c!important}.st-key-card_counters{border-top-color:#b45309!important}
 .st-key-card_thread{border-top-color:#2563eb!important}.st-key-card_read{border-top-color:#9333ea!important}
