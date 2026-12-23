@@ -38,3 +38,12 @@ again = rows + [dict(rows[0], Company="Alpha", Status="Awaiting reply", when=now
 assert [r["Company"] for r in R.lists(again)["Do not contact"]] == ["Alpha"]
 print("ok booked, pending and do-not-contact lists; a refusal stays")
 print("REPORT CHECKS PASSED")
+
+# repeated test runs with one company: only the newest conversation is shown
+from datetime import datetime as _dt, timedelta as _td, timezone as _tz
+from services import history as _H
+_t = _dt(2026, 12, 20, tzinfo=_tz.utc)
+_conv = lambda day, text: {"subject": "Compliance for Acme", "messages": [("Agent", _t + _td(days=day), text)]}
+_got = _H.latest([_conv(0, "old"), _conv(2, "new"), _conv(1, "middle")], ["Acme"])
+assert [c["messages"][0][2] for c in _got] == ["new"], _got
+print("ok repeated runs do not stack duplicate conversations")

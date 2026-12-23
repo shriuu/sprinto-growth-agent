@@ -123,3 +123,21 @@ def render(cid):
         for n, (title, state, summary, detail) in enumerate(stages(cid), 1))
     ahead = f"<div style='background:#10302b;color:#fff;border-left:6px solid #ea580c;border-radius:12px;padding:12px 16px;margin-bottom:14px;font-weight:600'>Next action: {E(next_step(cid))}</div>"
     st.html(CSS + f"<div class='pl'>{ahead}{body}</div>")
+
+
+def funnel_counts():
+    """How many companies reached each stage, from what was recorded."""
+    cos = db.list_where("companies")
+    ids = {c["company_id"] for c in cos}
+    have = lambda rows: len({r["company_id"] for r in rows} & ids)
+    fit = [c for c in cos if c["qualification_status"] != "NOT A FIT" and (c["qualification_score"] or 0) >= qa.REVIEW_AT]
+    return [("Discovered", len(cos)), ("Researched", sum(c["research_status"] not in (None, "FAILED", "PENDING") for c in cos)),
+            ("Shortlisted", len(fit)), ("Drafted", have(db.list_where("emails"))), ("Sent", have(db.list_where("mail_log", direction="OUT", status="SENT"))),
+            ("Replied", have(db.list_where("mail_log", direction="IN"))), ("Call booked", have(db.list_where("meetings", meeting_status="CONFIRMED")))]
+
+
+def funnel():
+    cells = "".join(f"<div style='flex:1;min-width:96px;background:#fff;border:1px solid #dbe1ee;border-top:4px solid #2f7168;border-radius:8px;padding:10px 12px'>"
+                    f"<div style='font-size:26px;font-weight:700;color:#10302b'>{n}</div><div style='font-size:13px;color:#4a5578'>{i}. {name}</div></div>"
+                    for i, (name, n) in enumerate(funnel_counts(), 1))
+    st.markdown(f"<div style='display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px'>{cells}</div>", unsafe_allow_html=True)

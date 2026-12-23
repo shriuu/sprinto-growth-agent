@@ -72,6 +72,13 @@ def not_shown(convs, shown):
     return [c for c in convs if not c["ids"] & set(shown)]
 
 
+def latest(convs, names):
+    """Only the newest conversation with each company: repeated test runs would otherwise stack the same emails."""
+    out = {}
+    for c in sorted(convs, key=lambda c: c["messages"][-1][1], reverse=True): out.setdefault(company_of(c, names).lower(), c)
+    return list(out.values())
+
+
 def known_names():
     from database import db
     from services import runner
@@ -128,4 +135,5 @@ def earlier(shown, days=3):
     convs, loading = threads_so_far()
     cutoff = datetime.now(timezone.utc) - timedelta(days=days)
     convs = [c for c in not_shown(convs, shown) if c["messages"][-1][1] > cutoff]
-    return (by_company(convs, known_names()) if convs else []), loading
+    names = known_names() if convs else []
+    return (by_company(latest(convs, names), names) if convs else []), loading

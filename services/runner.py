@@ -10,8 +10,21 @@ TARGETS = ["geordie.ai", "zenskar.com", "cargofy.com", "openstatus.dev", "exafor
            "dub.co", "plain.com", "mintlify.com", "cal.com", "resend.com", "posthog.com", "supabase.com", "trigger.dev", "workos.com", "railway.com"]
 MIN_FITS = 5
 MIN_NEW = 5          # companies a live search should add on top of the typed list
-STATE = {"running": False, "phase": "", "total": 0, "done": 0, "found": [], "last": None}
+STATE = {"running": False, "phase": "", "total": 0, "done": 0, "found": [], "last": None, "stop": False}
 _LOCK = threading.Lock()
+
+
+class Stopped(Exception):
+    pass
+
+
+def stop():
+    """Ask the run to halt. The company in hand is finished; everything found so far is kept."""
+    with _LOCK:
+        if not STATE["running"] or STATE["stop"]: return False
+        STATE["stop"] = True
+    mailbox.log(0, "Stop requested: finishing the companies in hand")
+    return True
 
 
 def reset():
@@ -23,6 +36,7 @@ def reset():
 
 def score(url):
     """Step 1: research one site and score it. Returns (score, company id) only if it is worth writing to."""
+    if STATE["stop"]: return None
     try:
         site = url.split("//")[-1].strip("/")
         mailbox.log(0, f"Reading {site}")
@@ -45,6 +59,7 @@ def score(url):
 
 def draft(cid):
     """Step 2: find the person, then write to them."""
+    if STATE["stop"]: return
     try:
         name = db.get("companies", cid)["name"]
         if db.list_where("emails", company_id=cid):          # a repeat run never writes to the same company twice
@@ -68,36 +83,46 @@ def start(urls=TARGETS, wait=False, find=False):
     urls = [u for u in urls if u.strip()] or TARGETS          # an emptied box must never leave the screen with nothing
     with _LOCK:
         if STATE["running"]: return False
-        STATE.update(running=True, phase="Scoring", total=len(urls), done=0, found=[])
-        STATE["last"] = {"started": datetime.now(timezone.utc), "finished": None, "error": None, "researched": 0, "new": 0, "fit": 0, "dropped": 0, "failed": 0, "drafts": 0}
+        STATE.update(running=True, phase="Scoring", total=len(urls), done=0, found=[], stop=False)
+        STATE["last"] = {"started": datetime.now(timezone.utc), "finished": None, "error": None, "researched": 0, "new": 0, "fit": 0, "dropped": 0, "failed": 0, "drafts": 0, "stopped": False}
 
     def work():
-        note = lambda text: mailbox.log(0, text)
+        def note(text):
+            if STATE["stop"]: raise Stopped()          # ends a search between two queries
+            mailbox.log(0, text)
+
+        def search(skip):
+            try: return discovery_agent.discover_with_tavily(skip=skip, note=note)
+            except Stopped: return []
         try:
             sites = list(urls)
             if find and tavily_service.available():
                 mailbox.log(0, "Searching Tavily for recently funded software companies")
-                new = discovery_agent.discover_with_tavily(skip=sites + [c["website"] for c in db.list_where("companies")], note=note)
+                new = search(sites + [c["website"] for c in db.list_where("companies")])
                 for r in new: mailbox.log(0, f"Tavily found {r['name']}: {r['headline']}")
-                if not new: mailbox.log(0, f"Tavily added no companies ({tavily_service.last_error or gemini_service.last_error or 'none passed the website check'})")
+                if not new and not STATE["stop"]: mailbox.log(0, f"Tavily added no companies ({tavily_service.last_error or gemini_service.last_error or 'none passed the website check'})")
                 STATE["found"] = [r["website"] for r in new]
                 if 0 < len(new) < MIN_NEW: mailbox.log(0, f"Only {len(new)} new companies passed the website check this time")
                 sites = STATE["found"] + sites
                 STATE["total"] = len(sites)
             with ThreadPoolExecutor(3) as pool: fits = [x for x in pool.map(score, sites) if x]
-            if len(fits) < MIN_FITS and not find and tavily_service.available():     # look further, never lower the bar
+            if len(fits) < MIN_FITS and not find and not STATE["stop"] and tavily_service.available():     # look further, never lower the bar
                 mailbox.log(0, f"Only {len(fits)} fit so far; searching Tavily for more")
-                more = [r["website"] for r in discovery_agent.discover_with_tavily(skip=sites + [c["website"] for c in db.list_where("companies")], note=note)]
+                more = [r["website"] for r in search(sites + [c["website"] for c in db.list_where("companies")])]
                 STATE["found"] = STATE["found"] + more
                 sites += more; STATE["total"] += len(more)
                 with ThreadPoolExecutor(3) as pool: fits += [x for x in pool.map(score, more) if x]
             fits.sort(reverse=True)
-            STATE["last"].update(researched=len(sites), new=len(STATE["found"]), fit=len(fits), dropped=len(sites) - len(fits))
-            mailbox.log(0, f"Scoring finished: {len(fits)} of {len(sites)} fit. Finding contacts and drafting, best score first")
+            read = STATE["done"] if STATE["stop"] else len(sites)          # after Stop, only what was actually read
+            STATE["last"].update(researched=read, new=len(STATE["found"]), fit=len(fits), dropped=read - len(fits))
+            mailbox.log(0, f"Scoring finished: {len(fits)} of {read} fit. Finding contacts and drafting, best score first")
             STATE.update(phase="Drafting", total=len(fits), done=0)
             before = db.count("emails")
             for _, cid in fits: draft(cid)
             STATE["last"]["drafts"] = db.count("emails") - before
+            if STATE["stop"]:
+                STATE["last"]["stopped"] = True
+                mailbox.log(0, "Run stopped. Everything found so far is kept")
         except Exception as e:
             STATE["last"]["error"] = type(e).__name__
             raise

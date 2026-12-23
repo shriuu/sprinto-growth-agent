@@ -110,8 +110,8 @@ def pipeline_rows():
 st.sidebar.markdown("<div class='brand'><span>S</span><div><b>Sprinto Growth</b><small>Outreach agent</small></div></div>", unsafe_allow_html=True)
 st.markdown(live_page.BASE_CSS, unsafe_allow_html=True)
 # in the order the work happens: run it, then look at companies, replies, calls and the totals
-MENU = {"Live": ("bolt", "Live"), "Companies": ("domain", "Companies"), "Intent": ("forum", "Replies"), "Clients": ("handshake", "Clients"),
-        "Calendar": ("event", "Calls"), "Dashboard": ("bar_chart", "Report"), "Disagreement": ("rule", "Disagreement"), "Cost": ("payments", "Cost"), "Evals": ("task_alt", "Evals")}
+MENU = {"Live": ("bolt", "Live"), "Companies": ("account_tree", "Agent pipeline"), "Intent": ("forum", "Replies"), "Clients": ("handshake", "Clients"),
+        "Calendar": ("event", "Calls"), "Dashboard": ("bar_chart", "Weekly report"), "Disagreement": ("rule", "Disagreement"), "Cost": ("payments", "Cost"), "Evals": ("task_alt", "Evals")}
 page = st.sidebar.radio("Menu", list(MENU), format_func=lambda k: f':material/{MENU[k][0]}: {MENU[k][1]}', key="nav", label_visibility="collapsed")
 st.sidebar.markdown(f"<p class='muted' style='margin-top:2rem'>"
                     f"Email {'connected' if mailbox.configured() else 'not connected'}</p>", unsafe_allow_html=True)
@@ -120,7 +120,9 @@ if "flash" in st.session_state: st.toast(st.session_state.pop("flash"))
 
 # ───────────────────────── Dashboard
 def dashboard():
-    st.title("Report")
+    st.title("Weekly report")
+    report_view.render()
+    st.subheader("Right now")
     rows = pipeline_rows()
     sent = {m["company_id"] for m in db.list_where("mail_log", direction="OUT", status="SENT")}
     replied = {m["company_id"] for m in db.list_where("mail_log", direction="IN")}
@@ -135,8 +137,6 @@ def dashboard():
     if waiting:
         st.subheader("Needs you")
         for name, why in waiting: st.warning(f"**{name}**: {why}")
-
-    report_view.render()
 
 
 
@@ -153,7 +153,7 @@ def add_and_open(urls):
 
 def companies():
     st.markdown(live_page.CSS, unsafe_allow_html=True)
-    st.title("Companies")
+    st.title("Agent pipeline")
     with st.expander("Add companies", expanded=not db.count("companies")):
         with st.form("add", clear_on_submit=True, border=False):
             url = st.text_input("Website", placeholder="company.com")
@@ -167,9 +167,8 @@ def companies():
 
     rows = pipeline_rows()
     if not rows: return
-    st.caption("Who the agent looked at, how each was scored, and every step for the one you pick.")
-    pages.scoring({r["id"] for r in rows})
-    with st.expander("Ranked by score, with the next step for each"): live_page.ranking("companies")
+    st.subheader("All companies, stage by stage")
+    pipeline_view.funnel()
     st.subheader("One company, step by step")
     ids, names = [r["id"] for r in rows], {r["id"]: f"{r['Company']}  ·  {r['Score']}  ·  {r['Fit']}" for r in rows}
     if "open_next" in st.session_state: st.session_state["company"] = st.session_state.pop("open_next")
@@ -186,6 +185,9 @@ def companies():
     if people: st.dataframe(pd.DataFrame(people), hide_index=True, width="stretch")
     pipeline_view.render(cid)
     st.markdown("<p class='muted'>Review and send the email on the Live page.</p>", unsafe_allow_html=True)
+    st.divider()
+    pages.scoring({r["id"] for r in rows})
+    with st.expander("Ranked by score, with the next step for each"): live_page.ranking("companies")
 
 
 {"Live": live_page.render, "Intent": pages.intent, "Calendar": pages.calendar, "Disagreement": pages.disagreement, "Cost": pages.cost, "Dashboard": dashboard, "Companies": companies, "Clients": clients_view.render, "Evals": evals_view.render}[page]()

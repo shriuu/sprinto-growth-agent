@@ -34,13 +34,14 @@ def scoring(ids):
     """Where each score comes from: the six signals, their points out of the maximum, and how sure the evidence is."""
     heads = "".join(f"<th>{label}<br>/{top}</th>" for _, label, top in SIGNALS)
     body = ""
-    for c in db.list_where("companies", order_by="qualification_score desc"):
-        if c["company_id"] not in ids: continue
+    st.subheader("How each score is built")
+    found = [c for c in db.list_where("companies", order_by="qualification_score desc") if c["company_id"] in ids]
+    top_n = st.slider("Companies to show, best score first", 1, len(found), min(5, len(found)), key="score_rows") if len(found) > 1 else len(found)
+    for c in found[:top_n]:
         points = {d["dimension"]: d["points"] for d in json.loads(c["qualification_detail"] or "{}").get("dimensions", [])}
         cells = "".join(f"<td>{points[k]:.0f}</td>" if points.get(k) is not None else "<td>–</td>" for k, _, _ in SIGNALS)
         body += (f"<tr><td><b>{E(c['name'])}</b></td>{cells}<td><b>{c['qualification_score'] or 0:.0f}</b></td>"
                  f"<td>{(c['qualification_confidence'] or 0):.0%}</td></tr>")
-    st.subheader("How each score is built")
     st.markdown(f"<table class='t'><tr><th>Company</th>{heads}<th>Total<br>/100</th><th>Evidence<br>confidence</th></tr>{body}</table>", unsafe_allow_html=True)
 
 

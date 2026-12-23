@@ -28,6 +28,10 @@ CASES = {
                    ("Something came up, can we reschedule?", ("releases and offers new times", has(r"released"))),
                    ("The first one.", ("books the new time", has(r"booked"))),
                    ("Sorry, I need to cancel the call.", ("cancels", has(r"cancelled")))],
+    "cancel_rebook": [("Yes, happy to talk. Please share some times.", ("offers times", has(r"\d{1,2}:\d\d"))),
+                      ("The second one.", ("books it", has(r"booked"))),
+                      ("Sorry, I need to cancel our call.", ("cancels", has(r"cancelled"))),
+                      ("Can we reschedule to Monday 4 January 2027 at 11:00 IST?", ("books 4 January at 11:00", has(r"booked.{0,40}0?4 January 2027, 11:00")))],
     "question": [("How is this different from other tools?", ("answers and keeps going", lambda r: not has(r"won't follow up|removed you")(r)))],
     "remove": [("Not a fit, please remove us.", ("confirms removal", has(r"removed you"))),
                ("Actually, can we set up a call?", ("stays silent after opt-out", None))],
@@ -114,9 +118,11 @@ def run_case(mail, name, first, sleep=time.sleep, log=print):
     for said, (label, check) in CASES[name]:
         log(f"  [{name}] prospect: {said}")
         mail.reply(last, said)
+        sent_at = time.time()
         got = wait_for(mail, first["tag"], seen, SILENCE_WAIT if check is None else REPLY_WAIT, sleep)
         ok = got is None if check is None else bool(got) and bool(check(got))
         back = " ".join(got["text"].split())[:160] if got else "(no reply)"
+        if got: back = f"(answered in {max(0, got['when'] - sent_at):.0f}s) {back}"
         log(f"  [{name}] {'PASS' if ok else 'FAIL'} {label}: {back}")
         results.append((name, label, ok, back))
         if not ok and check is not None: break

@@ -162,3 +162,12 @@ assert not _L.detect("Can we set up a call? The first one works for me.") and no
 _L.gemini_service.generate = lambda *a, **k: "bina link"
 assert _L.back("See https://x.io at 15:30", "Hinglish") == "See https://x.io at 15:30"
 print("ok Hinglish is recognised; a translation that loses a link is not sent")
+
+# busy, but asking to meet: a yes, not a maybe
+from agents.reply_agent import classify_reply as _c
+for text in ["I am currently swamped with work, but let's fix a time for next week.", "I am quite tied up currently, but let us fix a time for a call.", "I am busy at the moment, however, I am interested in a call.",
+             "My schedule is packed these days, yet I want to catch up.", "I am quite tied up this week but would like to schedule something."]:
+    assert _c(text, use_model=False)["intent"] == "interested", text
+for text in ["Maybe next quarter we would like to catch up.", "I don't want to schedule a call."]:
+    assert _c(text, use_model=False)["intent"] != "interested", text
+print("ok a busy reply that asks to meet is read as interested")

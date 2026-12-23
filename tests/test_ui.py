@@ -56,6 +56,17 @@ page = " ".join(m.value for m in go(at, "Clients").markdown)
 assert "Their last words" in page and "Sounds interesting" in page, page[:400]
 assert [m.value for m in at.metric if m.label == "Clients"] == ["1"]
 print("ok an interested prospect is listed under Clients")
+from services import handoff
+_cid = db.list_where("mail_log", direction="OUT")[0]["company_id"]
+mailbox.handle_reply(_cid, "Maybe next quarter, let's see.")
+assert [i["Company"] for i in handoff.items()], handoff.items()
+go(at, "Live")
+assert any("Needs your action" in m.value for m in at.markdown)
+[b for b in at.button if b.label == "Done"][0].click().run()
+assert not at.exception and not handoff.items(), handoff.items()
+print("ok a hand-off appears under Needs your action and clears")
+go(at, "Calendar"); assert next(s for s in at.selectbox if s.key == "cal_week").options[0] == "Next five working days"
+print("ok the calendar has a week dropdown")
 go(at, "Companies"); assert any(s.label == "Show scores from" for s in at.slider)
 go(at, "Calendar"); go(at, "Disagreement"); go(at, "Cost")
 go(at, "Disagreement"); assert any(m.label == "Average" for m in at.metric) and any(h.value == "Do not contact" for h in at.subheader)

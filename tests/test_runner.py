@@ -36,3 +36,20 @@ runner.research_agent.research_company = lambda u, **kw: {"company_id": kept}
 runner.start(["a"], wait=True)
 assert not [x for x in ORDER if x.startswith("contact") or x == "draft"], ORDER
 print("ok a repeat run does not write a second first email")
+
+
+# Stop run: nothing further is read, and what exists is kept
+from services import runner as _R
+_R.STATE.update(running=True, stop=False)
+assert _R.stop() and not _R.stop()
+assert _R.score("example.com") is None and _R.draft(1) is None
+_R.STATE.update(running=False, stop=False)
+assert not _R.stop()
+print("ok a stopped run reads nothing more")
+
+# a run stopped before reading anything reports nothing researched
+_score, _R.score = _R.score, lambda url: _R.stop() and None
+_R.start(["a.com"], wait=True)
+_R.score = _score
+assert _R.STATE["last"]["stopped"] and _R.STATE["last"]["researched"] == 0 and _R.STATE["last"]["dropped"] == 0, _R.STATE["last"]
+print("ok a stopped run counts only what it read")

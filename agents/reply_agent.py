@@ -144,6 +144,10 @@ def classify_reply(reply_text, today=None, use_model=True):
             and not re.search(DECLINE_RX + r"|can'?t|cannot|won'?t|don'?t", t): intent, cat = "interested", "INTERESTED"    # asking to be booked outranks a busy preamble
     elif re.search(r"\b(?:can|could|shall) (?:we|you) (?:please )?(?:arrange|schedule|set up|book|fix|organi[sz]e) (?:a |an )?(?:quick |short |30.?min(?:ute)? )?(?:call|meeting|demo|chat)\b", t) \
             and not re.search(DECLINE_RX + r"|next (?:quarter|year)|later this year", t): intent, cat = "interested", "INTERESTED"    # asking for a meeting outranks "busy"
+    elif re.search(r"\blet(?:'?s| us) (?:fix|find|set up|pick|arrange|schedule|book) (?:up )?(?:a |some )?(?:suitable |convenient )?(?:time|slot|call|meeting)\b"
+                   r"|\b(?:i am|i'?m|we are|we'?re) (?:very |definitely )?interested in (?:a |an |having a )?(?:quick |short )?(?:call|meeting|chat|discussion|demo|conversation|discussing|meeting|connecting)\b"
+                   r"|\b(?:i|we) (?:do )?(?:want|wish|would like|'?d like) to (?:catch up|schedule|arrange|set up|fix|book)\b|\b(?:i|we)(?:'d| would) like to (?:catch up|schedule|arrange|set up|fix|book)\b", t) \
+            and not re.search(DECLINE_RX + r"|can'?t|cannot|won'?t|don'?t|next (?:quarter|month|year)|later (?:in|this)|not (?:right )?now", t): intent, cat = "interested", "INTERESTED"    # busy, but asking to meet
     elif re.search(r"keep (?:your |this |these )?(?:details|info(?:rmation)?|e-?mail|note|name|you)\b.{0,20}(?:on file|in mind|handy)|keep (?:you|this) (?:on file|in mind)|for future reference|just in case", t) \
             and not re.search(DECLINE_RX, t): intent, cat = "maybe", "FOLLOW UP LATER"    # a door left open is not a no
     elif re.search(r"\b(?:i'?d|i would|we'?d|we would) (?:love|like|be happy) to (?:connect|meet|chat|discuss|talk)|value in (?:a )?(?:meeting|connecting|a (?:call|chat|conversation))", t) \

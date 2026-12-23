@@ -10,7 +10,7 @@ from utils import config
 import selection
 from database import db
 from services.nextstep import next_step
-from services import mailbox, runner, tavily_service, calendar_service, history
+from services import mailbox, runner, tavily_service, calendar_service, history, handoff
 from agents import outreach_agent, qualification_agent as qa
 
 IST = ZoneInfo(config.MEETING_TZ)
@@ -33,6 +33,7 @@ h1{font-weight:800!important}
 [data-testid="stSidebar"] [role="radiogroup"]>div:nth-child(2)::before,[data-testid="stSidebar"] [role="radiogroup"]>div:nth-child(7)::before{position:absolute;left:.2rem;top:-1.4rem;font-size:.66rem;font-weight:800;letter-spacing:.14em;color:#7fbfb2}
 [data-testid="stSidebar"] [role="radiogroup"]>div:nth-child(2)::before{content:"PIPELINE"}
 [data-testid="stSidebar"] [role="radiogroup"]>div:nth-child(7)::before{content:"CHECKS"}
+.st-key-card_actions{border:2px solid #ea580c!important}.h.nA{background:#ea580c}
 .brand{display:flex;gap:.6rem;align-items:center;margin-bottom:.8rem}.brand span{display:flex;align-items:center;justify-content:center;width:2.2rem;height:2.2rem;border-radius:11px;background:#2dd4bf;color:#10302b;font-weight:800;font-size:1.2rem}
 .brand b{display:block;color:#fff;font-size:.98rem;line-height:1.2}.brand small{color:#9fd0c6;font-size:.72rem}
 [data-testid="stMetricLabel"] *{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;font-weight:600}
@@ -44,6 +45,12 @@ h1{font-weight:800!important}
 [class*="st-key-card_"]{margin-bottom:1.1rem}
 [data-testid="stMain"] h3{background:#10302b;color:#fff!important;border-radius:10px;padding:.55rem .9rem!important;margin-top:1.8rem}
 [data-testid="stMain"] h3 a{display:none}
+/* every section is one clear box, its heading held at the top while the inside scrolls */
+[class*="st-key-card_"]{border-width:2px!important;border-style:solid!important;border-radius:12px!important;padding:.9rem 1rem!important;background:#fff}
+.st-key-card_status{border-color:#334155!important;padding-bottom:1.6rem!important}.st-key-card_actions{border-color:#ea580c!important}.st-key-card_lastrun,.st-key-card_run{border-color:#0f766e!important}
+[class*="st-key-card_"] [data-testid="stElementContainer"]:has(.h){position:sticky;top:-.9rem;z-index:6;background:#fff;padding-top:.15rem}
+.st-key-card_status .journey div{border:1.5px solid #cbd5e1;border-top-width:5px}.st-key-card_status .next{margin-bottom:0}
+[data-testid="stExpander"] details{border:2px solid #0f766e!important;border-radius:12px;background:#fff}
 </style>"""
 CSS = "<style>" + FONTS + """
 .block-container{max-width:1400px;padding:2rem 2rem 3rem}
@@ -180,11 +187,28 @@ def slot_grid(days, now, meetings, busy, names):
 
 
 @st.fragment(run_every=5)
+def week_options(now, meetings, n=8):
+    """{label: the five weekdays shown}. Weeks with a booked call are always offered, however far ahead."""
+    monday = now.date() - timedelta(days=now.weekday())
+    weeks = {monday + timedelta(weeks=i) for i in range(1, n)}
+    booked = {}
+    for m in meetings:
+        d = datetime.fromisoformat(m["start_time"]).date()
+        if m["meeting_status"] == "CONFIRMED" and d >= now.date():
+            start = d - timedelta(days=d.weekday()); weeks.add(start); booked[start] = booked.get(start, 0) + 1
+    out = {"Next five working days": call_days(now)}
+    for start in sorted(w for w in weeks if w > monday):
+        label = f"Week of {start:%d %b %Y}" + (f" · {booked[start]} booked" if start in booked else "")
+        out[label] = [start + timedelta(days=i) for i in range(5)]
+    return out
+
+
 def call_calendar():
-    st.markdown("<div class='h'>Next five working days</div>", unsafe_allow_html=True)
     now = datetime.now(IST)
-    days = call_days(now)
     meetings = [m for m in db.list_where("meetings") if m["meeting_status"] in ("CONFIRMED", "PROPOSED")]
+    weeks = week_options(now, meetings)
+    pick = st.selectbox("Show", list(weeks), key="cal_week")
+    days = weeks.get(pick) or call_days(now)
     first = datetime(days[0].year, days[0].month, days[0].day, tzinfo=IST)
     last = datetime(days[-1].year, days[-1].month, days[-1].day, tzinfo=IST) + timedelta(days=1)
     real = calendar_service.mode() == "GOOGLE_CALENDAR"
@@ -313,6 +337,44 @@ def found_table():
 
 
 @st.fragment(run_every=2)
+def run_controls():
+    """New run, and Stop run while one is going."""
+    if runner.STATE["running"]:          # the menu is replaced, so it cannot stay open over Stop run
+        st.button("New run", key="new_busy", width="stretch", disabled=True)
+        stopping = runner.STATE["stop"]
+        if st.button("Stopping…" if stopping else "Stop run", key="stop_run", width="stretch", disabled=stopping, icon=":material/stop_circle:", type="primary"):
+            runner.stop(); st.rerun()
+        return
+    with st.popover("New run", width="stretch"):
+        st.write("Researches these sites. Everything already here is kept, and no company gets a second first email.")
+        sites = st.text_area("Websites, one per line", "\n".join(runner.TARGETS), height=200)
+        find = st.checkbox("Also search Tavily for more companies", value=tavily_service.available(), disabled=not tavily_service.available(),
+                           help=None if tavily_service.available() else "Add TAVILY_API_KEY to use this.")
+        empty = st.checkbox("Start from empty (removes current companies, emails and meetings)")
+        if st.button("Start run", type="primary"):
+            if empty: runner.reset()
+            runner.start([s.strip() for s in sites.splitlines() if s.strip()][:30], find=find)
+            for k in ("live_ids", "company"): st.session_state.pop(k, None)
+            st.rerun()
+
+
+@st.fragment(run_every=3)
+def actions():
+    """Everything that is waiting on you: first emails to approve, and conversations the agent handed over."""
+    waiting = [c["name"] for c in newest_first() if db.list_where("emails", company_id=c["company_id"], sent_status="NOT_SENT", approval_status="PENDING")]
+    handed = handoff.items()
+    with st.container(border=True, key="card_actions"):
+        st.markdown(f"<div class='h nA'>Needs your action ({len(handed) + bool(waiting)})</div>", unsafe_allow_html=True)
+        st.caption("You approve only the first email. The agent answers, books, moves and cancels by itself.")
+        if waiting: st.markdown(f"**Approve the first email:** {E(', '.join(waiting))}  \n<span class='muted'>In “Review and send” below.</span>", unsafe_allow_html=True)
+        for item in handed:
+            a, b = st.columns([6, 1])
+            a.markdown(f"**{E(item['Company'])}** · {E(item['why'])}  \n<span class='muted'>They wrote: <i>{E(item['words'])}</i></span>", unsafe_allow_html=True)
+            if b.button("Done", key=f"done{item['at']}", width="stretch"): handoff.mark_done(item); st.rerun()
+        if not (waiting or handed): st.markdown("<p class='muted'>Nothing. The agent has it.</p>", unsafe_allow_html=True)
+
+
+@st.fragment(run_every=2)
 def last_run():
     """How the last run went, and what it found."""
     last = runner.STATE["last"]
@@ -323,6 +385,7 @@ def last_run():
         at = last["started"].astimezone(IST).strftime("%d %b, %H:%M IST")
         if runner.STATE["running"]: status, chip = f"Running: {progress_text()}", "y"
         elif last["error"]: status, chip = f"Stopped with an error ({last['error']})", "r"
+        elif last.get("stopped"): status, chip = f"Stopped by you after {int((last['finished'] - last['started']).total_seconds())} seconds", "r"
         else: status, chip = f"Completed in {int((last['finished'] - last['started']).total_seconds())} seconds", "g"
         st.markdown(f"**Last run:** started {at} &nbsp; <span class='chip {chip}'>{E(status)}</span>", unsafe_allow_html=True)
         if runner.STATE["running"]: return
@@ -372,12 +435,21 @@ def counters():
 
 def past_conversations():
     """Emails from before this run, keyed like the live ones: the company's id, or a stable negative id if it is not in this run."""
-    convs, loading = history.earlier([m["msg_id"] for m in db.list_where("mail_log") if m["msg_id"]])
+    mail = db.list_where("mail_log")
+    convs, loading = history.earlier([m["msg_id"] for m in mail if m["msg_id"]])
+    now = {m["company_id"] for m in mail}          # a company with a conversation in this run shows only that one
     ours = {c["name"].lower(): c["company_id"] for c in db.list_where("companies") if c["name"]}
-    return {ours.get(c["company"].lower(), -zlib.crc32(c["company"].lower().encode()) - 1): c for c in convs}, loading
+    keyed = {ours.get(c["company"].lower(), -zlib.crc32(c["company"].lower().encode()) - 1): c for c in convs}
+    return {k: c for k, c in keyed.items() if k not in now}, loading
 
 
 def stamp(d): return d.astimezone(IST).strftime("%d %b, %H:%M")
+
+
+def direction(out, company):
+    """Who wrote to whom, by name."""
+    us = outreach_agent.SENDER
+    return f"{E(us)} → {E(company)}" if out else f"{E(company)} → {E(us)}"
 
 
 def bubble(out, who, at, body):
@@ -413,13 +485,13 @@ def conversations():
     with mid.container(border=True, height=430, key="card_thread"):
         head(4, f"Full email chain - {E(name(cid))}" if cid else "Full email chain")
         for who, at, body in old["messages"] if old else []:
-            bubble(who == "Agent", "Agent to prospect" if who == "Agent" else "Prospect to agent", stamp(at), body)
+            bubble(who == "Agent", direction(who == "Agent", name(cid)), stamp(at), body)
         if cid and not thread:
             note = "Nothing sent in this run yet." if old else "Nothing sent yet. Approve the draft above."
             st.markdown(f"<p class='muted'>{note}</p>", unsafe_allow_html=True)
         for m in thread:
             out = m["direction"] == "OUT"
-            who = ("Agent to prospect" if m["status"] == "SENT" else "Agent, not delivered") if out else "Prospect to agent"
+            who = direction(out, name(cid)) + (" · not delivered" if out and m["status"] != "SENT" else "")
             bubble(out, who, clock(m["created_at"]), m["body"])
     with right.container(border=True, height=430, key="card_read"):
         head(5, "Agent's reading of the last reply")
@@ -467,23 +539,14 @@ def render():
     if "live_next" in st.session_state: st.session_state["company"] = st.session_state.pop("live_next")
     title, action = st.columns([5, 1])
     title.markdown("<div class='kicker'>Sprinto outreach agent</div>", unsafe_allow_html=True)
-    with action.popover("New run", width="stretch", disabled=runner.STATE["running"]):
-        st.write("Researches these sites. Everything already here is kept, and no company gets a second first email.")
-        sites = st.text_area("Websites, one per line", "\n".join(runner.TARGETS), height=200)
-        find = st.checkbox("Also search Tavily for newly funded companies", value=tavily_service.available(), disabled=not tavily_service.available(),
-                           help=None if tavily_service.available() else "Add TAVILY_API_KEY to use this.")
-        empty = st.checkbox("Start from empty (removes current companies, emails and meetings)")
-        if st.button("Start run", type="primary"):
-            if empty: runner.reset()
-            runner.start([s.strip() for s in sites.splitlines() if s.strip()][:30], find=find)
-            for k in ("live_ids", "company"): st.session_state.pop(k, None)
-            st.rerun()
-    headline()
+    with action: run_controls()
+    with st.container(border=True, key="card_status"): headline()
+    actions()
     last_run()
     run_log()
     left, right = st.columns([1.9, 1], gap="medium")
-    with left.container(border=True, key="card_companies"): companies_panel()
-    with right.container(border=True, key="card_review"): review_panel()
+    with left.container(border=True, height=640, key="card_companies"): companies_panel()
+    with right.container(border=True, height=640, key="card_review"): review_panel()
     st.markdown("<div class='step'>Live conversations and results</div>", unsafe_allow_html=True)
     with st.container(border=True, key="card_counters"): counters()
     conversations()
