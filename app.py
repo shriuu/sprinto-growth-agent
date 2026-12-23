@@ -21,6 +21,8 @@ import pipeline_view
 import report_view
 import selection
 from database import db, seed
+import threading
+from services import restore
 from services import mailbox, pipeline, gemini_service, followups
 from agents import discovery_agent, outreach_agent, qualification_agent as qa
 
@@ -48,7 +50,12 @@ FIT = {"ICP FIT": "Qualified", "REVIEW REQUIRED": "Review", "NOT A FIT": "Not a 
 def _boot():       # once per server: load the starting companies and begin answering replies
     db.init_db()           # adds any new columns to an older database
     seed.load_if_empty()
-    if mailbox.configured() and not os.getenv("DISABLE_POLLER"): return mailbox.start_poller()
+    if mailbox.configured() and not os.getenv("DISABLE_POLLER"):
+        def begin():          # first bring back what a restart wiped, then start answering, so nothing old is answered twice
+            try: restore.run()
+            except Exception as e: mailbox.log(0, f"Could not restore earlier data: {type(e).__name__}")
+            mailbox.start_poller()
+        threading.Thread(target=begin, daemon=True).start()
 
 
 _boot()

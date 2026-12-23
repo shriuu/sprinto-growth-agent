@@ -42,6 +42,7 @@ def threads(messages):
         score = next((s for m in group if (s := m.get(SCORE) or known.get(str(m.get("Message-ID", "")).strip()))), None)
         out.append({"run": next((str(m[RUN]) for m in group if m.get(RUN)), None), "ids": {str(m.get("Message-ID", "")).strip() for m in group}, "subject": M.TAG_RX.sub("", re.sub(r"^(re:\s*)+", "", subject, flags=re.I)).strip(), "when": parsedate_to_datetime(first["Date"]),
                     "score": score, "replies": sum(not m.get(M.MARK) for m in group),
+                    "mids": [str(m.get("Message-ID", "")).strip() for m in group],
                     "messages": [("Agent" if m.get(M.MARK) else "Prospect", parsedate_to_datetime(m["Date"]), M.strip_quoted(M._text_of(m))) for m in group]})
     return sorted(out, key=lambda t: t["when"], reverse=True)
 
