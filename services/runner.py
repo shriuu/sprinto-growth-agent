@@ -8,7 +8,8 @@ from agents import outreach_agent, research_agent, contact_agent, discovery_agen
 TARGETS = ["geordie.ai", "zenskar.com", "cargofy.com", "openstatus.dev", "exaforce.com", "together.ai", "stytch.com", "attio.com", "retool.com", "loops.so",
            "dub.co", "plain.com", "mintlify.com", "cal.com", "resend.com", "posthog.com", "supabase.com", "trigger.dev", "workos.com", "railway.com"]
 MIN_FITS = 5
-STATE = {"running": False, "phase": "", "total": 0, "done": 0}
+MIN_NEW = 5          # companies a live search should add on top of the typed list
+STATE = {"running": False, "phase": "", "total": 0, "done": 0, "found": []}
 _LOCK = threading.Lock()
 
 
@@ -57,9 +58,10 @@ def draft(cid):
 
 
 def start(urls=TARGETS, wait=False, find=False):
+    urls = [u for u in urls if u.strip()] or TARGETS          # an emptied box must never leave the screen with nothing
     with _LOCK:
         if STATE["running"]: return False
-        STATE.update(running=True, phase="Scoring", total=len(urls), done=0)
+        STATE.update(running=True, phase="Scoring", total=len(urls), done=0, found=[])
 
     def work():
         try:
@@ -69,12 +71,15 @@ def start(urls=TARGETS, wait=False, find=False):
                 new = discovery_agent.discover_with_tavily(skip=sites)
                 for r in new: mailbox.log(0, f"Tavily found {r['name']}: {r['headline']}")
                 if not new: mailbox.log(0, f"Tavily added no companies ({tavily_service.last_error or gemini_service.last_error or 'none passed the website check'})")
-                sites = [r["website"] for r in new] + sites
+                STATE["found"] = [r["website"] for r in new]
+                if 0 < len(new) < MIN_NEW: mailbox.log(0, f"Only {len(new)} new companies passed the website check this time")
+                sites = STATE["found"] + sites
                 STATE["total"] = len(sites)
             with ThreadPoolExecutor(3) as pool: fits = [x for x in pool.map(score, sites) if x]
             if len(fits) < MIN_FITS and not find and tavily_service.available():     # look further, never lower the bar
                 mailbox.log(0, f"Only {len(fits)} fit so far; searching Tavily for more")
                 more = [r["website"] for r in discovery_agent.discover_with_tavily(skip=sites)]
+                STATE["found"] = STATE["found"] + more
                 sites += more; STATE["total"] += len(more)
                 with ThreadPoolExecutor(3) as pool: fits += [x for x in pool.map(score, more) if x]
             fits.sort(reverse=True)

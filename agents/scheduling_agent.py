@@ -60,6 +60,13 @@ def next_slots(n=3, now=None, start_day=None):
     return out
 
 
+def asked_week(text, now=None):
+    """The Monday they mean by "next week", else None."""
+    if not re.search(r"\bnext week\b", text or "", re.I): return None
+    d = _now(now).date()
+    return d + timedelta(days=7 - d.weekday())
+
+
 def detect_meeting_intent(text):
     return bool(re.search(r"\b(meet|meeting|call|chat|demo|schedule|calendar|availab|slot|tuesday|monday|wednesday|thursday|friday|tomorrow)\b", text or "", re.I))
 

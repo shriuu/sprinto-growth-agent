@@ -252,7 +252,8 @@ def route_after_classify(st):
 
 def n_check_calendar(st):
     now = S.to_ist(_now(st)) if st.get("now") else datetime.now(S.IST)
-    day = datetime.fromisoformat(st["requested"]).date() if st.get("requested") else (S.next_slots(1, _now(st)) or [now])[0].date()
+    later = S.asked_week(st.get("reply_text"), now)
+    day = datetime.fromisoformat(st["requested"]).date() if st.get("requested") else (S.next_slots(1, _now(st), start_day=later) or [now])[0].date()
     ok, r = _call(st, "check_calendar", t_check_calendar, day=day)
     if ok:
         st["calendar_checked"] = True; st["free_slots"] = r["slots"]
@@ -334,9 +335,9 @@ def cancel_meetings(company_id):
     return gone
 
 
-def offer_new_times(company_id, contact_id, now=None, not_this=None):
+def offer_new_times(company_id, contact_id, now=None, not_this=None, start_day=None):
     """Hold three fresh slots. Returns (ISO starts, bulleted text)."""
-    slots = [s.isoformat() for s in S.next_slots(4, now) if s.isoformat() != not_this][:3]
+    slots = [s.isoformat() for s in S.next_slots(4, now, start_day=start_day) if s.isoformat() != not_this][:3]
     for s in slots: S.propose_slot(company_id, contact_id, datetime.fromisoformat(s), now)
     return slots, "\n".join("• " + _nice(s) for s in slots)
 
@@ -377,7 +378,7 @@ def _after_booking(st_company, text, contact_id, now=None):
                     message=f"Of course, no problem at all. I've released {_nice(booked['start_time'])}.\n\n{msg}")
     elif move:
         cancel_meetings(st_company)
-        slots, nice = offer_new_times(st_company, contact_id, now, booked['start_time'])
+        slots, nice = offer_new_times(st_company, contact_id, now, booked['start_time'], S.asked_week(text, now))
         base.update(meeting_status="pending_confirmation", times_proposed=slots, crm_logged=False, note="moved_offer", outcome="WAITING: times proposed after a move",
                     message=f"Of course, no problem at all. I've released {_nice(booked['start_time'])}.\n\nWould one of these work instead?\n\n{nice}")
     elif cancel:

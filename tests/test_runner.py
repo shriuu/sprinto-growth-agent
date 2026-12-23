@@ -17,3 +17,9 @@ assert ORDER[:first_contact].count("score") == 3, ORDER
 assert [x for x in ORDER if x.startswith("contact")] == ["contact b", "contact a"], ORDER
 assert not runner.STATE["running"] and runner.STATE["phase"] == ""
 print("ok all scored first, then contacts and drafts, best first")
+
+ran = []
+runner.research_agent.research_company = lambda u: ran.append(u)
+runner.start(["", "   "], wait=True)
+assert sorted(ran) == sorted(runner.TARGETS), ran
+print("ok an empty list falls back to the normal websites")

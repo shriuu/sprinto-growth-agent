@@ -44,6 +44,9 @@ check("abroad reschedule: released, not booked blind, flexible times", not confi
 c = mk(); say(c, "Interested, call?"); say(c, "the first one"); o, sent = say(c, "Can we reschedule?")
 check("reschedule never offers back the released time", sent and "22 December, 10:00" not in sent[0].split("instead?")[1], sent)
 
+c = mk(); o, sent = say(c, "Can we set up a call next week?")
+check("next week means next week", sent and "28 Dec" in sent[0] and "22 Dec" not in sent[0], sent)
+
 print("-- intent")
 for text, want in [("Sounds great, let's talk.", "interested"), ("Yes", "interested"), ("Sure, set it up", "interested"),
                    ("Not a fit, please remove us.", "rejected"), ("unsubscribe", "rejected"), ("STOP", "rejected"), ("Please don\u2019t email me again", "rejected"), ("Take us off your list", "rejected"),

@@ -167,9 +167,26 @@ def call_calendar():
                 f"<table class='cal'><tr><th></th>{heads}</tr>{body}</table>", unsafe_allow_html=True)
 
 
+def added_at(utc):
+    """When a company was added, in IST (stored in UTC)."""
+    try: return datetime.fromisoformat(utc).replace(tzinfo=ZoneInfo("UTC")).astimezone(IST).strftime("%d %b, %H:%M IST")
+    except Exception: return ""
+
+
+def new_from_search():
+    """Companies this run found beyond the typed list, newest first, dropped ones included."""
+    from services.scraper import domain_of
+    found = {domain_of(u) for u in runner.STATE["found"]}
+    rows = [c for c in db.list_where("companies", order_by="company_id desc") if domain_of(c["website"]) in found]
+    if not rows: return
+    body = "".join(f"<tr><td><span class='co'>{E(c['name'])}</span></td><td><a href='{E(c['website'])}'>{E(domain_of(c['website']))}</a></td><td>{added_at(c['created_at'])}</td>"
+                   f"<td>{'not scored yet' if c['qualification_score'] is None else format(c['qualification_score'], '.0f')}</td></tr>" for c in rows)
+    st.markdown(f"<p class='muted'><b>{len(rows)} added by live search</b></p><table class='t c'><tr><th>Company</th><th>Website</th><th>Added</th><th>Score</th></tr>{body}</table>", unsafe_allow_html=True)
+
+
 @st.fragment(run_every=2)
 def companies_panel():
-    head(1, "ICP-fit companies (minimum 3)")
+    head(1, "ICP-fit companies")
     rows = []
     chosen = selection.current([c["company_id"] for c in fit_companies()])
     for co in fit_companies():
@@ -178,12 +195,13 @@ def companies_panel():
         real = ct and not ct["is_simulated"]
         addr = ct["email"] if real and ct["email"] != mailbox.RECIPIENT else ""
         mark = " class='sel'" if co["company_id"] == chosen else ""
-        rows.append(f"<tr{mark}><td><span class='co'>{E(co['name'])}</span><br><span class='score'>{co['qualification_score'] or 0:.0f}</span></td><td>{why(co)}</td>"
+        rows.append(f"<tr{mark}><td><span class='co'>{E(co['name'])}</span><br><span class='score'>{co['qualification_score'] or 0:.0f}</span><br><span class='muted'>Added {added_at(co['created_at'])}</span></td><td>{why(co)}</td>"
                     f"<td>{E(ct['name']) if real else 'No named contact'}</td><td>{E(ct['designation']) if real else ''}</td>"
-                    f"<td>{E(addr) or 'not found by Hunter'}<br><span class='chip demo'>Demo only</span></td></tr>")
+                    f"<td>{E(addr) or 'not found by Hunter'}</td></tr>")
     body = "".join(rows) or "<tr><td colspan=5 class='muted'>No companies yet. Start a run.</td></tr>"
     with st.container(height=470, border=False):
         st.markdown(f"<table class='t c'><tr><th>Company</th><th>Why it fits (with sources)</th><th>Contact</th><th>Designation</th><th>Email ID</th></tr>{body}</table>", unsafe_allow_html=True)
+    new_from_search()
     ids = [c["company_id"] for c in fit_companies() if db.list_where("emails", company_id=c["company_id"])]
     if ids != st.session_state.get("live_ids"):
         st.session_state["live_ids"] = ids; st.rerun(scope="app")
